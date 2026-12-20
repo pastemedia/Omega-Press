@@ -1,0 +1,13 @@
+node_modules/
+build/*
+!build/photo.tif
+!build/icon.png
+!build/proguide.py
+pro/
+app/editor.js
+app/editor.css
+app/press.cjs
+app/*.woff*
+*.bak
+*.tmp
+node_modules
