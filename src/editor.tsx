@@ -164,11 +164,38 @@ const copyPage = (p: Page) => {
 };
 import { Find, parsePages, removePage } from "./edition";
 import { Search } from "lucide-react";
+import {
+  Studio,
+  Art,
+  Drawing,
+  FormatPanel,
+  FitReport,
+  resize,
+  Inline,
+  PanelHandle,
+} from "./studio";
 function App() {
+  const [inline, InlineSet] = state(""),
+    [panels, PanelsSet] = state<string>(localStorage.panels35 || "Docked");
+  const [floating, Float] = state({
+    x: Math.max(0, window.innerWidth - 340),
+    y: 104,
+  });
+  const [focus, Focus] = state(false);
+
   const [marks, setMarks] = state<Mark[]>([]),
     refBox = useRef<HTMLTextAreaElement>(null);
   const [printing, printingSet] = state(false);
 
+  useEffect(() => {
+    if (localStorage.checkUpdates === "yes")
+      api
+        .updateApp(false)
+        .then((s: string) => {
+          if (s.startsWith("Version")) alert(s);
+        })
+        .catch(() => {});
+  }, []);
   const [range, setRange] = state("");
 
   const [profile, setProfile] = state("FOGRA39 coated"),
@@ -201,10 +228,34 @@ function App() {
     target = useRef(""),
     last = useRef(doc);
   last.current = doc;
+  const W = doc.width || 1440,
+    H = doc.height || 1920,
+    thumbScale = Math.min(103.68 / W, 138.24 / H);
+  const units = +(W / 96).toFixed(3) + " × " + +(H / 96).toFixed(3) + " in";
+  useEffect(() => {
+    localStorage.panels35 = panels;
+  }, [panels]);
+
+  const [team, Team] = state("");
+  async function connect(join: boolean, url?: string, token?: string) {
+    if (!join) {
+      Live(false);
+      Team("");
+      await api.team("");
+      U("Team disconnected");
+      M("");
+      return;
+    }
+    if (!(await api.discard())) return;
+    const result = await api.team(url, token);
+    reset(result.doc, "Team connected");
+    Team(result.role);
+    Live(true);
+  }
   const [live, Live] = state(false),
     dragging = useRef(false);
   useEffect(() => {
-    if (!live || modal) return;
+    if (!live || modal || inline) return;
     let cancelled = false,
       running = false;
     const timer = setInterval(async () => {
@@ -216,8 +267,14 @@ function App() {
         return;
       running = true;
       try {
-        const result = await api.sync(serialize(doc));
-        if (cancelled || last.current !== doc || dragging.current) return;
+        const result = await (team ? api.teamSync : api.sync)(serialize(doc));
+        if (
+          cancelled ||
+          last.current !== doc ||
+          dragging.current ||
+          document.activeElement?.matches("input,textarea,select")
+        )
+          return;
         if (result.busy) {
           U("Shared issue busy · retrying");
           return;
@@ -229,7 +286,7 @@ function App() {
           redo.current = [];
           D(result.doc);
           P(Math.max(0, pos));
-          await api.ack(result.hash);
+          await (team ? api.teamAck : api.ack)(result.hash);
         }
         if (last.current === doc || last.current === result.doc) {
           Q(false);
@@ -239,6 +296,10 @@ function App() {
       } catch (e) {
         if (!cancelled) {
           Live(false);
+          if (team) {
+            Team("");
+            api.team("");
+          }
           saveAs.current = true;
           U("Sync paused");
           alert("Sync paused. " + String(e));
@@ -251,7 +312,7 @@ function App() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [live, modal, doc, pi]);
+  }, [live, modal, doc, pi, inline, team]);
   const index = Math.min(pi, doc.pages.length - 1),
     p = doc.pages[index],
     f = p.frames.find((a) => a.id === sel),
@@ -262,7 +323,7 @@ function App() {
     book: false,
   };
   const [pressView, setPressView] = state(false);
-  const inkMap: Record<string, number[]> = {};
+  const inkMap: Record<string, any> = {};
   const inkCodes = new Map<string, string>();
   const reserved = new Set(
     doc.pages
@@ -279,16 +340,34 @@ function App() {
     ch: number[] | undefined,
     fallback: string,
     output: boolean,
+    special?: Frame,
   ) {
     if (!ch || !output || !pressView) return fallback;
-    const id = ch.join(",");
+    const spot = special?.spot?.trim(),
+      overprint = !!special?.overprint;
+    const id = JSON.stringify([ch, spot, overprint]);
     if (!inkCodes.has(id)) {
       while (reserved.has("#" + serial.toString(16).padStart(6, "0"))) serial++;
       const code = serial++;
-      inkMap[[code >> 16, (code >> 8) & 255, code & 255].join(",")] = ch;
+      inkMap[[code >> 16, (code >> 8) & 255, code & 255].join(",")] =
+        spot || overprint ? { channels: ch, spot, overprint } : ch;
       inkCodes.set(id, "#" + code.toString(16).padStart(6, "0"));
     }
     return inkCodes.get(id)!;
+  }
+  function jpegMarker(a: Frame) {
+    const code = processColour([0, 0, 0, 0], "", true, { ...a, spot: a.id });
+    const key = [1, 3, 5]
+      .map((i) => parseInt(code.slice(i, i + 2), 16))
+      .join(",");
+    inkMap[key] = {
+      image: doc.assets[a.photo],
+      fit: a.fit,
+      px: a.px,
+      py: a.py,
+      crop: a.crop,
+    };
+    return code;
   }
   const inkRef = useRef(inkMap);
   inkRef.current = inkMap;
@@ -298,6 +377,15 @@ function App() {
   const warnings = [...layout.warnings];
   for (const [page, q] of doc.pages.entries())
     for (const a of q.frames) {
+      if (
+        a.x < -0.01 ||
+        a.y < -0.01 ||
+        a.w <= 0 ||
+        a.h <= 0 ||
+        a.x + a.w > W + 0.1 ||
+        a.y + a.h > H + 0.1
+      )
+        warnings.push({ page, id: a.id, msg: "Check frame bounds" });
       if (
         ["Text", "Table"].includes(a.kind) &&
         !fonts.slice(0, 4).includes(a.font) &&
@@ -365,6 +453,12 @@ function App() {
   }
   function validate(d: Issue) {
     if (
+      [d.width ?? 1440, d.height ?? 1920].some(
+        (v) => !Number.isFinite(v) || v < 384 || v > 4608,
+      )
+    )
+      throw Error("Invalid trim size");
+    if (
       d.version !== 1 ||
       !d.pages?.length ||
       !d.assets ||
@@ -410,6 +504,9 @@ function App() {
   }
   function reset(d: Issue, msg: string) {
     validate(d);
+    if (team) api.team("");
+    Team("");
+    InlineSet("");
     Live(false);
     saveAs.current = true;
     undo.current = [];
@@ -451,6 +548,7 @@ function App() {
       U("Live sync saves automatically");
       return;
     }
+    if (team) await connect(false);
     Live(false);
     try {
       if (await api.save(serialize(doc), as || saveAs.current, filename)) {
@@ -470,6 +568,13 @@ function App() {
     output = mode,
     rangePages: number[] = [],
   ) {
+    if (
+      output !== "rgb" &&
+      doc.pages.some((q) =>
+        q.frames.some((a) => (a.spot?.trim() || a.overprint) && !a.processFill),
+      )
+    )
+      return alert("Set a process fill for every spot or overprint object.");
     const subset = single ? [index] : rangePages;
     if (
       output !== "plates" &&
@@ -499,7 +604,13 @@ function App() {
               : "") +
           (output === "press" ? "-CMYK" : output === "x4" ? "-X4" : ""),
         output,
-        { ...(output === "plates" ? {} : pressOptions), inks: inkRef.current },
+        {
+          ...(output === "plates" ? {} : pressOptions),
+          width: W * 0.75,
+          height: H * 0.75,
+          intent: doc.intent,
+          inks: inkRef.current,
+        },
       );
       if (output === "plates") {
         setPlates(result.map(plateUrl));
@@ -546,7 +657,7 @@ function App() {
       )
       .catch(() => {});
     return () => ro.disconnect();
-  }, []);
+  }, [W, H, panels, focus]);
   useEffect(() => {
     if (!dirty) return;
     const handle = setTimeout(
@@ -577,8 +688,8 @@ function App() {
   ) {
     const a = frame(
       kind,
-      doc.margin + step,
-      doc.margin + 180,
+      Math.min(doc.margin + step, W * 0.3),
+      Math.min(doc.margin + 180, H * 0.3),
       460,
       kind === "Rule" ? 3 : 260,
       {
@@ -591,6 +702,11 @@ function App() {
         ...opts,
       },
     );
+    const ratio = Math.min(1, (W - a.x) / a.w, (H - a.y) / a.h);
+    if (ratio > 0 && ratio < 1) {
+      a.w *= ratio;
+      a.h *= ratio;
+    }
     update(
       [...p.frames, a],
       asset ? { assets: { ...doc.assets, [asset[0]]: asset[1] } } : {},
@@ -667,6 +783,7 @@ function App() {
           px: 50,
           py: 50,
           label: file.name,
+          directCMYK: false,
         };
       if (target.current)
         update(
@@ -762,6 +879,25 @@ function App() {
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (inline) return;
+      if (!modal && e.key === "F4") {
+        e.preventDefault();
+        Focus((v) => !v);
+        return;
+      }
+      if (
+        !modal &&
+        e.key === "F2" &&
+        f?.kind === "Text" &&
+        !f.locked &&
+        !source?.locked
+      ) {
+        e.preventDefault();
+        InlineSet(f.id);
+        V(false);
+        return;
+      }
+
       if (e.key === "Escape") {
         if (modal !== "Exporting PDF") M("");
         V(false);
@@ -830,14 +966,26 @@ function App() {
     return (
       <div
         className={"sheet " + mode}
-        style={{ transform: "scale(" + z + ")", "--s": 1 / z } as any}
+        style={
+          {
+            width: W,
+            height: H,
+            transform: "scale(" + z + ")",
+            "--s": 1 / z,
+          } as any
+        }
         onPointerDown={editing ? () => S("") : undefined}
       >
         {q.frames.map((a) => {
           const selected = editing && a === f;
           const print = mode === "output";
           const ink = processColour(a.processInk, a.ink, print),
-            paint = processColour(a.processFill, a.fill, print);
+            paint = processColour(
+              a.gradient ? undefined : a.processFill,
+              a.fill,
+              print,
+              a,
+            );
           const extend =
             print && printing && ["Box", "Photo", "Rule"].includes(a.kind);
           const l = extend && a.x <= 0.01 ? 24 : 0,
@@ -864,7 +1012,10 @@ function App() {
                 editing
                   ? () => {
                       if (!a.locked) {
-                        if (a.kind === "Text" || a.kind === "Table") edit(a);
+                        if (a.kind === "Text" && !layout.roots[a.id]?.locked) {
+                          S(a.id);
+                          InlineSet(a.id);
+                        } else if (a.kind === "Table") edit(a);
                         if (a.kind === "Photo") file(a.id);
                       }
                     }
@@ -875,13 +1026,38 @@ function App() {
                 top: a.y - t,
                 width: a.w + l + r,
                 height: a.h + t + b,
-                background: paint,
-                border: a.border + "px solid " + ink,
+                background: a.shape ? "transparent" : paint,
+                border: a.shape ? "none" : a.border + "px solid " + ink,
               }}
             >
-              <div className="clip">
+              {editing && inline === a.id && (
+                <Inline
+                  {...{ doc, a, scale }}
+                  root={layout.roots[a.id] || a}
+                  done={(opts) => {
+                    InlineSet("");
+                    if (opts) patch(opts, layout.roots[a.id] || a);
+                    else api.dirty(dirty);
+                  }}
+                />
+              )}
+              <div
+                className="clip"
+                style={{
+                  visibility: editing && inline === a.id ? "hidden" : undefined,
+                }}
+              >
+                {a.shape && <Art {...{ a, ink, paint }} uid={mode + a.id} />}
                 {a.kind === "Photo" &&
-                  (doc.assets[a.photo]?.startsWith("data:image/") ? (
+                  (print && pressView && a.directCMYK && doc.assets[a.photo] ? (
+                    <div
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        background: jpegMarker(a),
+                      }}
+                    />
+                  ) : doc.assets[a.photo]?.startsWith("data:image/") ? (
                     <img
                       draggable={false}
                       src={doc.assets[a.photo]}
@@ -1065,10 +1241,10 @@ function App() {
               px: 100,
               py: 100,
               crop: 10,
-              x: 15 - (f?.w || 0) / 96,
-              y: 20 - (f?.h || 0) / 96,
-              w: 15 - (f?.x || 0) / 96,
-              h: 20 - (f?.y || 0) / 96,
+              x: W / 96 - (f?.w || 0) / 96,
+              y: H / 96 - (f?.h || 0) / 96,
+              w: W / 96 - (f?.x || 0) / 96,
+              h: H / 96 - (f?.y || 0) / 96,
             } as any
           )[n]
         }
@@ -1128,10 +1304,10 @@ function App() {
   );
   return (
     <>
-      <main>
+      <main className={focus ? "focus" : ""}>
         <nav>
           <div className="brand">
-            <Newspaper size={23} /> Folio Press <em>PRO 3.0</em>
+            <Newspaper size={23} /> Folio Press <em>PRO 3.5</em>
           </div>
           <Btn
             icon={FilePlus2}
@@ -1150,9 +1326,13 @@ function App() {
             onClick={() => M("File")}
           />
           <Btn
-            label={live ? "Live sync" : "Share"}
+            label={team ? "Team · " + team : live ? "Live sync" : "Share"}
             active={live}
             onClick={() => {
+              if (team) {
+                connect(false);
+                return;
+              }
               if (live) {
                 Live(false);
                 U("Sync off");
@@ -1191,6 +1371,13 @@ function App() {
           />
         </nav>
         <div className="commands">
+          <Btn label="Studio" icon={Settings2} onClick={() => M("Studio")} />
+          <Btn
+            label={focus ? "Restore" : "Focus"}
+            tip="Focus mode (F4)"
+            active={focus}
+            onClick={() => Focus(!focus)}
+          />
           <Btn
             icon={Search}
             label="Find"
@@ -1341,7 +1528,9 @@ function App() {
                 data-active={i === index}
                 onClick={() => select(i)}
               >
-                <div>{paper(q, "mini", 0.072)}</div>
+                <div style={{ width: W * thumbScale, height: H * thumbScale }}>
+                  {paper(q, "mini", thumbScale)}
+                </div>
                 <span>
                   {i + 1} &nbsp; {q.label}
                   {q.stage && <small> · {q.stage}</small>}
@@ -1373,7 +1562,7 @@ function App() {
               onPointerDown={(e) => e.stopPropagation()}
             >
               {!preview &&
-                [15, 20].map((n, i) => (
+                [Math.ceil(W / 96), Math.ceil(H / 96)].map((n, i) => (
                   <div className={"ruler r" + i} key={i}>
                     {Array.from({ length: n }, (_, j) => (
                       <span key={j}>{j}</span>
@@ -1383,7 +1572,15 @@ function App() {
               <div className="viewport">{paper(p, "main", scale)}</div>
             </div>
           </div>
-          <aside className="properties">
+          <aside
+            className={"properties " + panels}
+            style={
+              panels === "Floating"
+                ? { left: floating.x, top: floating.y }
+                : undefined
+            }
+          >
+            <PanelHandle {...{ panels, PanelsSet, floating, Float }} />
             <header>
               <Btn
                 icon={Settings2}
@@ -1467,12 +1664,16 @@ function App() {
                       ))}
                     </select>
                   </label>
+                  <button onClick={() => M("Page size")}>
+                    Change page size
+                  </button>
                   <div className="paperSize">
                     <FileText size={23} />
                     <div>
-                      <strong>15 × 20 in</strong>
+                      <strong>{units}</strong>
                       <br />
-                      381 × 508 mm
+                      {+((W * 25.4) / 96).toFixed(2)} ×{" "}
+                      {+((H * 25.4) / 96).toFixed(2)} mm
                     </div>
                   </div>
                   <div className="pair">
@@ -1794,6 +1995,25 @@ function App() {
                   {f.kind === "Photo" && (
                     <section>
                       <h3>Photo</h3>
+                      {doc.assets[f.photo]?.startsWith("data:image/jpeg") && (
+                        <>
+                          <label className="check">
+                            <input
+                              type="checkbox"
+                              checked={!!f.directCMYK}
+                              onChange={(e) =>
+                                patch({ directCMYK: e.target.checked })
+                              }
+                            />
+                            Keep CMYK JPEG channels
+                          </label>
+                          <small>
+                            For pre-separated Adobe CMYK JPEGs prepared for this
+                            press. Bake rotation into pixels first. Other JPEG
+                            types will stop press export when enabled.
+                          </small>
+                        </>
+                      )}
                       <Btn
                         label="Auto enhance"
                         disabled={!doc.assets[f.photo]}
@@ -1808,6 +2028,7 @@ function App() {
                                   ? {
                                       ...a,
                                       photo: key,
+                                      directCMYK: false,
                                       iw: a.iw || data.iw,
                                       ih: a.ih || data.ih,
                                     }
@@ -1873,6 +2094,16 @@ function App() {
                     </section>
                   )}
                   <section>
+                    <FormatPanel
+                      {...{ f, patch }}
+                      edit={() => {
+                        if (!source?.locked) {
+                          V(false);
+                          InlineSet(f.id);
+                        }
+                      }}
+                    />
+                    {f.shape && <Drawing {...{ f, patch }} />}
                     <h3>Appearance</h3>
                     <Colour key={f.id} f={f} patch={patch} />
                     {["Photo", "Table", "Box"].includes(f.kind) && (
@@ -1955,7 +2186,7 @@ function App() {
           <span>
             Page {index + 1} of {doc.pages.length}
           </span>
-          <span>15 × 20 in</span>
+          <span>{units}</span>
           <span>{doc.columns} columns</span>
           <span className="grow">{status}</span>
           <Btn
@@ -1975,13 +2206,12 @@ function App() {
         accept=".jpg,.jpeg,.png,.tif,.tiff"
         onChange={(e) => photo(e.target)}
       />
-      {printing && (
-        <style>
-          {
-            "@page{size:15.5in 20.5in;margin:0}@media print{.print>div{width:1488px;height:1968px;padding:24px;overflow:hidden}.print .output{overflow:visible}}"
-          }
-        </style>
-      )}
+      <style>
+        {`@page{size:${W + (printing ? 48 : 0)}px ${H + (printing ? 48 : 0)}px;margin:0}` +
+          (printing
+            ? `@media print{.print>div{width:${W + 48}px;height:${H + 48}px;padding:24px;overflow:hidden}.print .output{overflow:visible}}`
+            : "")}
+      </style>
       <div className="print">
         {doc.pages.map((q, i) =>
           !printPages.length || printPages.includes(i) ? (
@@ -1991,6 +2221,22 @@ function App() {
       </div>
       {modal && (
         <Modal title={modal} close={() => modal !== "Exporting PDF" && close()}>
+          <Studio
+            {...{
+              doc,
+              index,
+              change,
+              select,
+              close,
+              modal,
+              add,
+              api,
+              panels,
+              PanelsSet,
+              team,
+              connect,
+            }}
+          />
           {modal === "Find and replace" && (
             <Find {...{ doc, index, change, select }} />
           )}
@@ -2127,6 +2373,7 @@ function App() {
                   );
                 }}
               />
+              <FitReport {...{ doc, source, draft, draftFont, marks }} />
               <textarea
                 ref={refBox}
                 lang={lang(source)}
@@ -2195,7 +2442,11 @@ function App() {
                       onClick={() => {
                         const v = JSON.parse(localStorage[k]);
                         const pages = [...doc.pages];
-                        pages.splice(index + 1, 0, copyPage(v.pages[0]));
+                        pages.splice(
+                          index + 1,
+                          0,
+                          copyPage(resize(v, W, H).pages[0]),
+                        );
                         change({
                           ...doc,
                           pages,
@@ -2254,8 +2505,7 @@ function App() {
           {["Export PDF", "Preflight"].includes(modal) && (
             <>
               <p>
-                15 × 20 inches · {doc.pages.length} pages · {warnings.length}{" "}
-                warnings
+                {units} · {doc.pages.length} pages · {warnings.length} warnings
               </p>
               <div className="probox">
                 <div className="pair">
@@ -2393,6 +2643,30 @@ function App() {
                       />
                       Booklet imposition · two-up
                     </label>
+                    {pressOptions.book && (
+                      <label>
+                        Pages per section
+                        <select
+                          aria-label="Section size"
+                          value={pressOptions.signature || 0}
+                          onChange={(e) =>
+                            change({
+                              ...doc,
+                              pressOptions: {
+                                ...pressOptions,
+                                signature: +e.target.value,
+                              },
+                            })
+                          }
+                        >
+                          {[0, 4, 8, 12, 16, 24, 32].map((n) => (
+                            <option key={n} value={n}>
+                              {n || "One section"}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     <small>
                       Edge photos, boxes and rules extend into bleed. Imposition
                       pairs outer and inner pages, adds blanks to a multiple of
@@ -2403,6 +2677,31 @@ function App() {
                   {(mode === "press" || mode === "x4") && (
                     <div className="probox">
                       <strong>{profile}</strong>
+                      <label>
+                        Image rendering intent
+                        <select
+                          value={doc.intent ?? 1}
+                          onChange={(e) =>
+                            change({ ...doc, intent: +e.target.value })
+                          }
+                        >
+                          {[
+                            "Perceptual",
+                            "Relative colorimetric",
+                            "Saturation",
+                            "Absolute colorimetric",
+                          ].map((s, i) => (
+                            <option value={i} key={s}>
+                              {s}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <small>
+                        Press output converts rendered RGB images through the
+                        selected CMYK profile. Plate preview covers process inks
+                        only.
+                      </small>
                       <small>
                         Requires Ghostscript 10 x64. Choose the actual press
                         profile for newsprint. Check separations before

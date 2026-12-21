@@ -761,3 +761,147 @@ tr:first-child {
     background: black !important;
   }
 }
+.commands,
+.bar {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  flex-shrink: 0;
+}
+.commands button,
+.bar button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.focus aside,
+.focus .palette {
+  display: none;
+}
+.panelTools,
+.panelTools span,
+.directInfo {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.panelTools {
+  padding: 4px 12px;
+  background: #f5f8fa;
+  border-bottom: 1px solid #dbe2ea;
+  color: #58687d;
+  font-size: 12px;
+}
+.panelTools span {
+  flex: 1;
+}
+.panelTools button {
+  padding: 5px;
+}
+.properties.Left {
+  order: -1;
+  border-right: 1px solid #d3dae4;
+}
+.properties.Floating {
+  position: fixed;
+  z-index: 8;
+  max-height: 74vh;
+  resize: both;
+  border: 1px solid #c9d6df;
+  border-radius: 10px;
+  box-shadow: 0 12px 40px #0e203a33;
+  min-width: 294px;
+}
+.Floating .panelTools {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.Floating .panelTools span {
+  cursor: move;
+}
+.frame:has(.direct) {
+  z-index: 6;
+}
+.direct {
+  position: absolute;
+  inset: 0;
+  cursor: text;
+  outline: calc(2px * var(--s)) solid #067867;
+  background: white;
+}
+.direct textarea {
+  height: 100%;
+  width: 100%;
+  resize: none;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  display: block;
+}
+.directInfo {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  background: #14273d;
+  color: white;
+  padding: 0.35em;
+  line-height: 1.2;
+  flex-wrap: wrap;
+  min-width: 100%;
+}
+.fitReport {
+  background: #dcf6ee;
+  color: #00584b;
+  padding: 0.4em 0.6em;
+  border-radius: 0.3em;
+}
+.overset {
+  color: #8d2920;
+  background: #ffe3de;
+}
+.studioGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.studioGrid button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  border: 1px solid #d6dfe6;
+  border-radius: 8px;
+  padding: 15px 12px;
+  background: #fafcfd;
+}
+.studioGrid button:hover {
+  background: #e5f6f3;
+  border-color: #298e83;
+}
+.studioGrid svg {
+  color: #08796b;
+}
+.modal:has(.studioGrid) {
+  width: 550px;
+}
+.modal details summary,
+.properties summary {
+  cursor: pointer;
+  padding: 6px 0;
+  color: #08685e;
+  font-weight: 600;
+}
+.exchange {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.exchange button {
+  justify-content: start;
+  background: #eef4f7;
+  padding: 12px;
+}
+.exchange button:hover {
+  background: #d8f3ee;
+}

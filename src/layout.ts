@@ -27,6 +27,9 @@ export function typography(f: Frame, d?: Issue) {
     fontFeatureSettings: lang(f)
       ? '"locl","ccmp","liga","clig","mark","mkmk"'
       : "normal",
+    wordSpacing: (f.wordSpace || 0) + "px",
+    textWrapStyle: f.balance ? ("balance" as const) : ("auto" as const),
+    lineBreak: f.strictBreak ? ("strict" as const) : ("auto" as const),
     fontKerning: "normal" as const,
     color: f.ink,
     whiteSpace: "pre-wrap" as const,
@@ -80,14 +83,25 @@ function fit(
     if (fits(n)) lo = n;
     else hi = n;
   }
+  // Do not start the next run with a danda, cheikhei or a combining sign.
+  const orphan = /^[\p{M}।॥꯫,.:;!?%)”’]/u;
   const cut =
     Math.max(value.lastIndexOf(" ", lo - 1), value.lastIndexOf("\n", lo - 1)) +
     1;
-  if (cut && cut <= lo) return cut;
+  if (cut && cut <= lo) {
+    if (!lang(root) || !orphan.test(value.slice(cut))) return cut;
+    const prior = value.lastIndexOf(" ", cut - 2) + 1;
+    if (prior > 0) return prior;
+  }
   if (lo === 0) return 0;
   let boundary = 0;
-  for (const s of new Intl.Segmenter().segment(value)) {
+  for (const s of new Intl.Segmenter("mni").segment(value)) {
     if (s.index > lo) break;
+    if (
+      lang(root) &&
+      (orphan.test(s.segment) || /[্꯭\u200d]/u.test(value[s.index - 1] || ""))
+    )
+      continue;
     boundary = s.index;
   }
   return boundary;
@@ -130,6 +144,12 @@ export function compose(d: Issue) {
       }
     }
     if (root.kind !== "Text" || linked.has(root.id)) continue;
+    if (lang(root) && /(^|\s)\p{M}|\uFFFD|[্꯭]\s/u.test(root.text))
+      warnings.push({
+        page: entry.page,
+        id: root.id,
+        msg: "Check detached Manipuri signs or missing characters",
+      });
     let previous: number | undefined;
     let value = root.text,
       current: typeof entry | undefined = entry;
@@ -155,7 +175,7 @@ export function compose(d: Issue) {
       if (width < 12)
         warnings.push({ page, id: f.id, msg: "Columns too narrow" });
       const startValue = value;
-      const fill = (reserve: boolean) => {
+      const fill = (reserve: boolean, limit = f.h) => {
         out.length = 0;
         value = startValue;
         for (let i = 0; i < f.cols && value && width >= 12; i++) {
@@ -164,7 +184,7 @@ export function compose(d: Issue) {
           const topInset = from ? 26 : 0;
           const bottom = Math.max(
             topInset,
-            f.h - 2 * f.border - (reserve ? 26 : 0),
+            limit - 2 * f.border - (reserve ? 26 : 0),
           );
           const blocks = d.pages[page].frames.flatMap((a) => {
             if (
@@ -253,6 +273,18 @@ export function compose(d: Issue) {
         }
       };
       fill(false);
+      if (!value && f.balanceColumns && f.cols > 1 && startValue && !from) {
+        let low = 1,
+          high = f.h;
+        for (let n = 0; n < 11 && high - low > 0.5; n++) {
+          const trial = (low + high) / 2;
+          fill(false, trial);
+          if (value) low = trial;
+          else high = trial;
+        }
+        fill(false, high);
+        if (value) fill(false);
+      }
       if (value && to) fill(true);
       if (from || (value && to)) {
         jumps[f.id] = { from, to: value ? to : undefined };

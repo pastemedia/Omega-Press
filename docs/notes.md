@@ -1,5 +1,5 @@
-Folio Press Pro 3.0 for Windows x64
+Folio Press Pro 3.5 for Windows x64
 
-Set CMYK frame colours, style paragraphs and selected text, choose Manipuri script settings and place advertising on the column grid. Share lets editors work on separate frames of a saved issue over a trusted local file share.
+Use F2 to type on the page, Enter to edit a linked story and F4 to focus on the layout. The Studio menu brings together custom sizes, drawing, ad bookings, import, mobile publishing, preflight and optional team editing.
 
-For PDF/X-4, PDF/X-3 or plate previews install current Ghostscript 10 x64 separately. Choose the printer's ICC profile, proof all pages and validate the final PDF before production. The installer is unsigned.
+Back up projects before upgrading. This unsigned build installs over earlier Pro versions. Use current Ghostscript 10 x64 for press output and PDF import. OCR needs Tesseract and matching language data. Review all legacy text, ink settings and separation proofs. The built-in inspection checks PDF structure. Validate the finished job independently before printing.

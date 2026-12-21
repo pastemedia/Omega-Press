@@ -247,6 +247,8 @@ export function placeAd(
   height: number,
   info: Partial<Frame> = {},
 ) {
+  const W = doc.width || 1440,
+    H = doc.height || 1920;
   const m = doc.margin,
     g = doc.gap,
     step = (W - 2 * m + g) / doc.columns,

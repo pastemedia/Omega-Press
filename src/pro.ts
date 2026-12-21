@@ -246,6 +246,8 @@ export function autoLayout(
   pictures: Awaited<ReturnType<typeof readPicture>>[] = [],
   font = styles.Body.font,
 ) {
+  const W = d.width || 1440,
+    H = d.height || 1920;
   const stories = input
     .trim()
     .split(/^---\s*$/m)
@@ -256,8 +258,9 @@ export function autoLayout(
     w = W - 2 * m,
     h = H - 2 * m;
   const pages: Page[] = [];
-  for (let i = 0; i < stories.length; i += 3) {
-    const list = stories.slice(i, i + 3),
+  const perPage = Math.max(1, Math.min(3, Math.floor((h - 85) / 210)));
+  for (let i = 0; i < stories.length; i += perPage) {
+    const list = stories.slice(i, i + perPage),
       weights = list.map((t) => Math.sqrt(Math.max(300, t.length)));
     let y = m + 85;
     const frames = [

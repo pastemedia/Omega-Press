@@ -46,6 +46,7 @@ app.whenReady().then(() => {
       nodeIntegration: false,
     },
   });
+  require("./io.cjs").register({ app, ipcMain, dialog }, win);
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   function discard() {
@@ -94,6 +95,19 @@ app.whenReady().then(() => {
     current = pending;
     revision = pendingRevision;
   });
+  let room;
+  ipcMain.handle("team", async (_, url, token) => {
+    if (!url) {
+      room = null;
+      return;
+    }
+    const next = require("./newsroom.cjs").client(url, token);
+    const result = await next.open();
+    room = next;
+    return result;
+  });
+  ipcMain.handle("teamSync", (_, data) => room.sync(data));
+  ipcMain.handle("teamAck", (_, hash) => room.ack(hash));
   ipcMain.handle("sync", (_, data) => {
     if (!current || !snapshot) throw Error("Save the issue before sharing.");
     const lock = current + ".folio-lock";

@@ -193,6 +193,8 @@ export function Panels({
     [rate, R] = useState(100),
     [name, N] = useState(""),
     [channel, K] = useState(0);
+  const W = doc.width || 1440,
+    H = doc.height || 1920;
   const w = ((W - 2 * doc.margin + doc.gap) * cols) / doc.columns - doc.gap,
     h = (cm * 96) / 2.54;
   const replace = (q: Page) => {

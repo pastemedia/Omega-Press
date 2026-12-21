@@ -28,7 +28,34 @@ function ghostscript() {
 const { impose } = require("./sheets.cjs");
 async function black(bytes, inks = {}) {
   const pdf = await PDFDocument.load(bytes);
+  const used = new Set(),
+    names = new Map(),
+    photos = new Map();
+  for (const [key, entry] of Object.entries(inks)) {
+    if (!entry.image) continue;
+    if (!entry.image.startsWith("data:image/jpeg;base64,"))
+      throw Error("Direct CMYK requires JPEG");
+    const bytes = Buffer.from(entry.image.split(",")[1], "base64");
+    const jpg = await pdf.embedJpg(new Uint8Array(bytes));
+    await jpg.embed();
+    if (
+      String(
+        pdf.context.lookup(jpg.ref).dict.lookup(PDFName.of("ColorSpace")),
+      ) !== "/DeviceCMYK" ||
+      !bytes.subarray(0, 65536).includes(Buffer.from("Adobe"))
+    )
+      throw Error(
+        "Direct CMYK requires a four-channel Adobe JPEG. Disable Keep CMYK JPEG channels for RGB files.",
+      );
+    photos.set(key, jpg);
+  }
   for (const page of pdf.getPages()) {
+    const resources = page.node.Resources();
+    function register(group, name, value) {
+      const k = PDFName.of(group);
+      if (!resources.has(k)) resources.set(k, pdf.context.obj({}));
+      resources.lookup(k).set(PDFName.of(name), pdf.context.obj(value));
+    }
     const contents = page.node.Contents();
     for (const obj of contents instanceof PDFArray
       ? contents.asArray()
@@ -42,10 +69,47 @@ async function black(bytes, inks = {}) {
 
       const ink = raw
         .replace(
+          /(^|\s)([.\d]+) ([.\d]+) ([.\d]+) rg\b([\s\S]{0,100}?)\s(-?[.\d]+) (-?[.\d]+) ([.\d]+) ([.\d]+) re\s+f\b/g,
+          (line, gap, r, g, b, ops, x, y, w, h) => {
+            const key = [r, g, b].map((x) => Math.round(+x * 255)).join(",");
+            const jpg = photos.get(key);
+            if (!jpg) return line;
+            const name = "Cm" + key.replaceAll(",", "x");
+            page.node.setXObject(PDFName.of(name), jpg.ref);
+            const m = inks[key],
+              scale =
+                (m.fit === "contain" ? Math.min : Math.max)(
+                  w / jpg.width,
+                  h / jpg.height,
+                ) * m.crop;
+            const width = jpg.width * scale,
+              height = jpg.height * scale;
+            const left = +x + ((w - width) * m.px) / 100,
+              bottom = +y + ((h - height) * m.py) / 100 + height;
+            if (![width, height, left, bottom].every(Number.isFinite))
+              throw Error("Invalid picture bounds");
+            used.add(key);
+            return (
+              gap +
+              ops +
+              " q " +
+              [x, y, w, h].join(" ") +
+              " re W n " +
+              [width, 0, 0, -height, left, bottom]
+                .map((v) => v.toFixed(5))
+                .join(" ") +
+              " cm /" +
+              name +
+              " Do Q"
+            );
+          },
+        )
+        .replace(
           /(^|\s)([.\d]+) ([.\d]+) ([.\d]+) (rg|RG)\b/g,
           (line, gap, r, g, b, op) => {
             const key = [r, g, b].map((x) => Math.round(+x * 255)).join(",");
-            const channels = inks[key];
+            const entry = inks[key],
+              channels = entry?.channels || entry;
             if (
               !Array.isArray(channels) ||
               channels.length !== 4 ||
@@ -53,6 +117,59 @@ async function black(bytes, inks = {}) {
             )
               return line;
 
+            if (entry.spot || entry.overprint) {
+              used.add(key);
+              const name = "Folio" + key.replaceAll(",", "x");
+              const isFill = op === "rg";
+              let state = "";
+              if (entry.overprint) {
+                register("ExtGState", "OP" + name, {
+                  Type: "ExtGState",
+                  OP: true,
+                  op: true,
+                  OPM: 1,
+                });
+                state = "/OP" + name + " gs ";
+              }
+              if (entry.spot) {
+                if (
+                  !/^[a-zA-Z0-9 _-]{1,40}$/.test(entry.spot) ||
+                  /^(None|All|Cyan|Magenta|Yellow|Black)$/i.test(entry.spot)
+                )
+                  throw Error("Choose a unique spot ink name");
+                if (
+                  names.has(entry.spot) &&
+                  names.get(entry.spot) !== channels.join()
+                )
+                  throw Error("Use one alternate colour per spot ink");
+                names.set(entry.spot, channels.join());
+                register("ColorSpace", name, [
+                  "Separation",
+                  PDFName.of(entry.spot),
+                  "DeviceCMYK",
+                  {
+                    FunctionType: 2,
+                    Domain: [0, 1],
+                    C0: [0, 0, 0, 0],
+                    C1: channels.map((x) => x / 100),
+                    N: 1,
+                  },
+                ]);
+                return (
+                  gap +
+                  state +
+                  "/" +
+                  name +
+                  (isFill ? " cs 1 scn" : " CS 1 SCN")
+                );
+              }
+              return (
+                gap +
+                state +
+                channels.map((x) => x / 100).join(" ") +
+                (isFill ? " k" : " K")
+              );
+            }
             return (
               gap +
               channels.map((x) => x / 100).join(" ") +
@@ -71,6 +188,11 @@ async function black(bytes, inks = {}) {
       else pdf.context.assign(obj, replacement);
     }
   }
+  for (const [key, entry] of Object.entries(inks))
+    if ((entry.image || entry.spot || entry.overprint) && !used.has(key))
+      throw Error(
+        "Could not locate a direct CMYK picture or special fill. Check size and visibility.",
+      );
   return pdf.save({ useObjectStreams: false });
 }
 async function press(bytes, icc, preview, options = {}) {
@@ -118,10 +240,13 @@ async function press(bytes, icc, preview, options = {}) {
       x4 ? "-dCompatibilityLevel=1.6" : "-dCompatibilityLevel=1.3",
       "-sColorConversionStrategy=CMYK",
       "-sOutputICCProfile=press.icc",
+      "-dPreserveSeparation=true",
+      "-dRenderIntent=" +
+        ([0, 1, 2, 3].includes(options.intent) ? options.intent : 1),
       "-dEmbedAllFonts=true",
       "-dSubsetFonts=true",
       "-dDownsampleColorImages=false",
-      "-dPassThroughJPEGImages=false",
+      "-dPassThroughJPEGImages=true",
       "-sOutputFile=out.pdf",
       "intent.ps",
       "issue.pdf",
@@ -160,3 +285,61 @@ async function press(bytes, icc, preview, options = {}) {
   }
 }
 module.exports = { press, impose };
+async function inspect(bytes) {
+  const d = await PDFDocument.load(bytes, { updateMetadata: false });
+  const get = (o, k) => o?.lookup?.(PDFName.of(k));
+  const intent = get(d.catalog, "OutputIntents")?.lookup(0);
+  const profile = get(intent, "DestOutputProfile");
+  const xmp = get(d.catalog, "Metadata");
+  const metadata = xmp
+    ? Buffer.from(decodePDFRawStream(xmp).decode()).toString()
+    : "";
+  const problems = [];
+  const standard = get(
+    d.context.lookup(d.context.trailerInfo.Info),
+    "GTS_PDFXVersion",
+  )?.decodeText();
+  if (standard !== "PDF/X-4" || !metadata.includes("PDF/X-4"))
+    problems.push("Check PDF/X-4 identification and XMP");
+  if (
+    !profile ||
+    get(profile.dict, "N")?.asNumber() !== 4 ||
+    String(get(intent, "S")) !== "/GTS_PDFX"
+  )
+    problems.push("Missing CMYK output profile");
+  let embedded = 0;
+  for (const [, o] of d.context.enumerateIndirectObjects()) {
+    if (String(get(o, "Type")) === "/FontDescriptor") {
+      if (["FontFile", "FontFile2", "FontFile3"].some((k) => get(o, k)))
+        embedded++;
+      else problems.push("Unembedded font " + get(o, "FontName"));
+    }
+  }
+  for (const [i, p] of d.getPages().entries()) {
+    const box = p.getTrimBox(),
+      b = p.getBleedBox(),
+      media = p.getMediaBox();
+    const contains = (a, b) =>
+      a.x <= b.x + 0.02 &&
+      a.y <= b.y + 0.02 &&
+      a.x + a.width + 0.02 >= b.x + b.width &&
+      a.y + a.height + 0.02 >= b.y + b.height;
+    if (
+      (!get(p.node, "TrimBox") && !get(p.node, "ArtBox")) ||
+      !contains(b, box) ||
+      !contains(media, b)
+    )
+      problems.push("Check page boxes on " + (i + 1));
+  }
+  return [
+    standard || "Unidentified PDF",
+    d.getPageCount() + " pages",
+    embedded + " embedded font descriptors",
+    ...problems,
+    problems.length
+      ? "Review flagged items."
+      : "Structural checks passed. Independent validation still required.",
+  ].join("\n");
+}
+module.exports.inspect = inspect;
+module.exports.ghostscript = ghostscript;

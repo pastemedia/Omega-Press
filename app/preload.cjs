@@ -3,6 +3,13 @@ contextBridge.exposeInMainWorld(
   "desktop",
   Object.fromEntries(
     [
+      "output",
+      "importPage",
+      "updateApp",
+      "inspectPDF",
+      "team",
+      "teamSync",
+      "teamAck",
       "save",
       "sync",
       "ack",

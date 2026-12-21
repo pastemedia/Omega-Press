@@ -1,7 +1,16 @@
 const { PDFDocument, cmyk } = require("pdf-lib");
-const width = 1080,
-  height = 1440;
-function plan(count, book) {
+
+function plan(count, book, signature = 0) {
+  if (book && [4, 8, 12, 16, 24, 32].includes(signature) && count > signature) {
+    const sheets = [];
+    for (let i = 0; i < count; i += signature)
+      sheets.push(
+        ...plan(Math.min(count - i, signature), true).map((row) =>
+          row.map((n) => n + i),
+        ),
+      );
+    return sheets;
+  }
   if (!book) return Array.from({ length: count }, (_, i) => [i]);
   const padded = Math.ceil(count / 4) * 4,
     sides = [];
@@ -9,14 +18,25 @@ function plan(count, book) {
     sides.push([padded - 1 - 2 * i, 2 * i], [2 * i + 1, padded - 2 - 2 * i]);
   return sides;
 }
-async function impose(bytes, { bleed = 0, marks = false, book = false } = {}) {
-  if (!bleed && !marks && !book) return bytes;
+async function impose(
+  bytes,
+  {
+    bleed = 0,
+    marks = false,
+    book = false,
+    width = 1080,
+    height = 1440,
+    signature = 0,
+  } = {},
+) {
+  if (!bleed && !marks && !book && width === 1080 && height === 1440)
+    return bytes;
   const b = (Math.max(0, Math.min(6, Number(bleed))) * 72) / 25.4;
   const margin = b + (marks ? 18 : 0);
   const pdf = await PDFDocument.load(bytes),
     out = await PDFDocument.create();
   const pages = pdf.getPages();
-  for (const side of plan(pages.length, book)) {
+  for (const side of plan(pages.length, book, signature)) {
     const w = side.length * width,
       sheet = out.addPage([w + margin * 2, height + margin * 2]);
     sheet.setTrimBox(margin, margin, w, height);

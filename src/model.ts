@@ -52,6 +52,17 @@ export type Format = Partial<Style> & {
   underline?: boolean;
 };
 export type Frame = Style & {
+  directCMYK?: boolean;
+  balanceColumns?: boolean;
+  wordSpace?: number;
+  balance?: boolean;
+  strictBreak?: boolean;
+  shape?: string;
+  gradient?: string;
+  path?: number[][];
+  stroke?: number;
+  spot?: string;
+  overprint?: boolean;
   marks?: Mark[];
   script?: "mni-Beng" | "mni-Mtei" | "auto";
   processInk?: number[];
@@ -91,11 +102,31 @@ export type Page = {
   label: string;
   frames: Frame[];
 };
+export type Booking = {
+  id: string;
+  client: string;
+  date: string;
+  reference: string;
+  cols: number;
+  cm: number;
+  rate: number;
+  paid: number;
+  frame?: string;
+};
 export type Issue = {
   version: 1;
+  width?: number;
+  height?: number;
+  bookings?: Booking[];
   paragraphs?: Record<string, Format>;
   characters?: Record<string, Format>;
-  pressOptions?: { bleed: number; book: boolean; marks: boolean };
+  pressOptions?: {
+    bleed: number;
+    book: boolean;
+    marks: boolean;
+    signature?: number;
+  };
+  intent?: number;
   blackNeutrals?: boolean;
   lineGrid?: number;
   minimumDpi?: number;
@@ -155,6 +186,8 @@ const copy = [
   "At the final reading, a second editor checks the headline against the account below it. The last few minutes belong to small details, from a date in the running header to the page number at the end of a continuing story.",
 ];
 export function template(type: string, d: Issue, demo = false): Page {
+  const W = d.width || 1440,
+    H = d.height || 1920;
   const f: Frame[] = [],
     m = d.margin,
     g = d.gap,
