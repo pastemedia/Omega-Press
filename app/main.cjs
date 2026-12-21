@@ -48,7 +48,7 @@ app.whenReady().then(() => {
   const recovery = path.join(app.getPath("userData"), "Recovery.newspaper");
   Menu.setApplicationMenu(null);
   session.defaultSession.setPermissionRequestHandler(
-    (wc, permission, callback) => callback(permission === "local-fonts"),
+    (wc, permission, callback,details) => callback(permission === "local-fonts"|| (permission==="media"&&wc===win?.webContents&&details.mediaTypes?.length===1&&details.mediaTypes[0]==="audio"&&wc.getURL().startsWith("file:"))),
   );
   win = new BrowserWindow({
     width: 1500,
@@ -63,6 +63,7 @@ app.whenReady().then(() => {
       nodeIntegration: false,
     },
   });
+  require("./mayek.cjs")(win);
   const checkpoint = require("./archive.cjs")(
     app.getPath("userData"),
     ipcMain,

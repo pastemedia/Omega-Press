@@ -1,3 +1,5 @@
+import { MayekPanel, type Selection as MayekSelection } from "./mayek-panel";
+import { fontFor, legacy } from "./mayek";
 import { Colour, RunTools } from "./production";
 import { decorate, rebase, lang } from "./type";
 import type { Mark } from "./model";
@@ -1137,7 +1139,7 @@ function App() {
       }
 
       if (e.key === "Escape") {
-        if (modal !== "Exporting PDF") M("");
+        if (modal !== "Exporting PDF") close();
         V(false);
         return;
       }
@@ -1546,7 +1548,36 @@ function App() {
       </select>
     );
   }
-  const close = () => M("");
+  const [mayek, Mayek] = state<MayekSelection | null>(null);
+  const close = () =>
+    M(modal === "Mayek AI" && mayek?.editor ? "Edit story" : "");
+  function openMayek(inStory = false) {
+    const editor = !!(
+      source &&
+      source.kind === "Text" &&
+      !source.locked &&
+      !source.masterItem &&
+      !p.sealed &&
+      !doc.pages.some(
+        (q) => q.sealed && q.frames.some((a) => a.id === source.id),
+      )
+    );
+    if (editor && !inStory) edit(f!);
+    const original = editor ? (inStory ? draft : source!.text) : "";
+    const box = inStory ? refBox.current : null;
+    const range =
+      box && box.selectionEnd > box.selectionStart
+        ? [box.selectionStart, box.selectionEnd]
+        : [0, original.length];
+    Mayek({
+      original,
+      start: range[0],
+      end: range[1],
+      editor,
+      legacy: editor && legacy(inStory ? draftFont : source!.font),
+    });
+    M("Mayek AI");
+  }
   const tools = (
     <>
       <Btn icon={Type} label="Text" onClick={() => add("Text")} />
@@ -1570,7 +1601,7 @@ function App() {
       <main className={focus ? "focus" : ""}>
         <nav>
           <div className="brand">
-            <Newspaper size={23} /> Folio Press <em>PRO 6.0</em>
+            <Newspaper size={23} /> Folio Press <em>PRO 6.5</em>
           </div>
           <Btn
             icon={FilePlus2}
@@ -1652,6 +1683,7 @@ function App() {
           </button>
           <button onClick={() => switchIssue(id())}>＋ New tab</button>
           <span className="grow" />
+          <button onClick={() => openMayek()}>Mayek AI</button>
           <button onClick={() => M("Publisher")}>Publisher</button>
           <button onClick={() => M("Production desk")}>Production desk</button>
           <button onClick={() => M("Versions")}>Versions</button>
@@ -2628,6 +2660,23 @@ function App() {
               }}
             />
           )}
+          {modal === "Mayek AI" && mayek && (
+            <MayekPanel
+              input={mayek}
+              {...{ doc, api, change, close }}
+              shared={!!team || !!live}
+              restore={(d) => switchIssue(id(), false, d)}
+              apply={(s) => {
+                const { original, start, end } = mayek;
+                const next = original.slice(0, start) + s + original.slice(end);
+                setMarks(rebase(marks, original, next) || []);
+                T(next);
+                if (start === 0 && end === original.length)
+                  pickFont(fontFor(s, draftFont));
+                M("Edit story");
+              }}
+            />
+          )}
           {modal === "Production desk" && (
             <Desk
               {...{
@@ -2687,6 +2736,14 @@ function App() {
             <>
               <div className="row">
                 {!streaming && fontSelect(source)}
+                {!streaming && source.kind === "Text" && (
+                  <button
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => openMayek(true)}
+                  >
+                    Mayek AI
+                  </button>
+                )}
                 <span>
                   {
                     Array.from(

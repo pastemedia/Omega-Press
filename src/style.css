@@ -1191,3 +1191,68 @@ tr:first-child {
     color: #202e43;
   }
 }
+.modal:has(.mayek65) {
+  width: min(940px, 94vw);
+}
+.mayek65,
+.mayek65 fieldset,
+.mayek65 label,
+.pack65 > div {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+.mayek65 fieldset {
+  border: 0;
+  margin: 0;
+  padding: 4px;
+}
+.mayek65 nav,
+.mayek65 .row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  height: auto;
+  align-items: center;
+}
+.mayek65 nav {
+  padding: 6px;
+  background: #193247;
+  border-radius: 6px;
+}
+.mayek65 nav button {
+  background: transparent;
+  color: white;
+}
+.mayek65 nav button[aria-pressed="true"] {
+  background: #087865;
+}
+.mayek65 .pair65 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.mayek65 textarea {
+  width: 100%;
+  height: 26vh;
+  resize: vertical;
+  font:
+    17px/1.6 "IBM Plex Sans",
+    "Noto Serif Bengali",
+    "Noto Sans Meetei Mayek",
+    sans-serif;
+  padding: 10px;
+}
+.mayek65 small,
+.mayek65 p {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.pack65 > div {
+  flex: 1;
+}
+.pack65 {
+  padding: 12px;
+  border: 1px solid #8395a566;
+  border-radius: 6px;
+}

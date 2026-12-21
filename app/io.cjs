@@ -145,7 +145,7 @@ function register({ app, ipcMain, dialog }, win) {
     ).filePaths[0];
   }
   ipcMain.handle("output", async (_, ext, data) => {
-    if (!["csv", "html", "idml", "json"].includes(ext))
+    if (!["csv", "html", "idml", "json", "txt"].includes(ext))
       throw Error("Invalid format");
     const file = await choose("Folio." + ext);
     if (file) {
