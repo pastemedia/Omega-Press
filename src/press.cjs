@@ -6,6 +6,7 @@ const fs = require("fs"),
 const {
   PDFDocument,
   PDFName,
+  PDFString,
   PDFRawStream,
   decodePDFRawStream,
   PDFArray,
@@ -258,6 +259,7 @@ async function press(bytes, icc, preview, options = {}) {
         ? ["--permit-file-read=input.icc", "-sDefaultRGBProfile=input.icc"]
         : []),
       "-sDEVICE=pdfwrite",
+      ...(x1 ? ["-dAutoRotatePages=/None"] : []),
       x4 ? "-dPDFX=4" : x1 ? "-dPDFX=1" : "-dPDFX=3",
       x4 ? "-dCompatibilityLevel=1.6" : "-dCompatibilityLevel=1.3",
       "-sColorConversionStrategy=CMYK",
@@ -290,6 +292,48 @@ async function press(bytes, icc, preview, options = {}) {
             standard +
             ". Update Ghostscript 10.",
         );
+      if (x1) {
+        // Ghostscript 10 can substitute a sheet-sized ArtBox for the designed trim.
+        // Restore the imposed boxes without touching the raster or text streams.
+        const source = await PDFDocument.load(
+          fs.readFileSync(file("issue.pdf")),
+          { updateMetadata: false },
+        );
+        if (result.getPageCount() !== source.getPageCount())
+          throw Error("Page count changed during PDF/X conversion");
+        for (const [i, page] of result.getPages().entries()) {
+          const src = source.getPage(i),
+            trim = src.getTrimBox(),
+            bleed = src.getBleedBox();
+          if (
+            Math.abs(src.getWidth() - page.getWidth()) > 0.1 ||
+            Math.abs(src.getHeight() - page.getHeight()) > 0.1 ||
+            page.getRotation().angle !== src.getRotation().angle
+          )
+            throw Error("Sheet geometry changed during PDF/X conversion");
+          page.node.delete(PDFName.of("ArtBox"));
+          page.setTrimBox(trim.x, trim.y, trim.width, trim.height);
+          page.setBleedBox(bleed.x, bleed.y, bleed.width, bleed.height);
+        }
+        info.set(PDFName.of("GTS_PDFXVersion"), PDFString.of("PDF/X-1:2001"));
+        info.set(
+          PDFName.of("GTS_PDFXConformance"),
+          PDFString.of("PDF/X-1a:2001"),
+        );
+        // pdf-lib emits a fixed 1.7 header. Keep the PDF 1.3 writer's original
+        // version and use a classic xref table without compressed object streams.
+        const original = fs.readFileSync(file("out.pdf")).subarray(0, 8);
+        if (original.toString() !== "%PDF-1.3")
+          throw Error("Expected PDF 1.3 for PDF/X-1a");
+        const boxed = Buffer.from(
+          await result.save({
+            useObjectStreams: false,
+            updateFieldAppearances: false,
+          }),
+        );
+        original.copy(boxed);
+        fs.writeFileSync(file("out.pdf"), boxed);
+      }
     }
     if (options.destination) {
       const dpi = [300, 600, 1200, 2400].includes(options.dpi)

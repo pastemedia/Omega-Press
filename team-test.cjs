@@ -38,7 +38,11 @@ fs.copyFileSync("docs/Sample.newspaper", file);
 const tokens = Array.from({ length: 3 }, () =>
   crypto.randomBytes(32).toString("hex"),
 );
+const database = process.env.FOLIO_SQL_TEST
+  ? "build/team-" + crypto.randomUUID() + ".sqlite"
+  : undefined;
 const server = serve({
+  database,
   file,
   key,
   cert,
@@ -69,6 +73,18 @@ server.listen(0, "127.0.0.1", async () => {
     await assert.rejects(a.sync(JSON.stringify(x)), /Concurrent/);
     console.log("TLS merge, roles and conflict checks passed");
   } finally {
-    server.close();
+    server.close(() => {
+      if (!database) return;
+      const store = require("./app/ledger.cjs").ledger(database);
+      try {
+        const latest = store.restore();
+        assert.equal(latest.pages[0].frames[1].label, "Second");
+        assert.equal(store.restore(2).pages[0].frames[0].label, "First");
+        assert.notEqual(store.restore(2).pages[0].frames[1].label, "Second");
+        console.log("SQLite restart and incremental revision replay passed");
+      } finally {
+        store.close();
+      }
+    });
   }
 });

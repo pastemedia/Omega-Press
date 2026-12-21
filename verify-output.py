@@ -1,6 +1,6 @@
-"""Independent checks for Folio's PDF/X-4 output using PyMuPDF.
+"""Independent checks for Folio's PDF/X-4 or PDF/X-1a output using PyMuPDF.
 Usage: python verify-output.py proof.pdf [expected-trim-width-pt expected-trim-height-pt]
-These checks do not establish complete ISO 15930-7 compliance.
+These checks do not establish complete ISO 15930 compliance.
 """
 import sys
 import re
@@ -21,7 +21,13 @@ def key(ref, name):
 
 print(source.name,hashlib.sha256(source.read_bytes()).hexdigest())
 check(doc.is_pdf and not doc.needs_pass and not doc.is_repaired, "Readable PDF with no repair or password required")
-check("PDF/X-4" in doc.get_xml_metadata(), "XMP identifies PDF/X-4")
+info=int(key(-1,"Info").split()[0])
+standard=key(info,"GTS_PDFXVersion")
+if standard == "PDF/X-1:2001":
+    check(key(info,"GTS_PDFXConformance")=="PDF/X-1a:2001", "PDF/X-1a conformance identifier")
+    check(doc.metadata["format"]=="PDF 1.3", "PDF/X-1a:2001 identification and PDF 1.3 header")
+else:
+    check(standard=="PDF/X-4" and "PDF/X-4" in doc.get_xml_metadata(), "Info and XMP identify PDF/X-4")
 intent = int(re.search(r'(\d+) 0 R',key(doc.pdf_catalog(),"OutputIntents"))[1])
 check(key(intent,"S")=="/GTS_PDFX" and key(intent,"OutputConditionIdentifier")!="null","PDF/X output intent specifies a printing condition")
 ref = int(key(intent,"DestOutputProfile").split()[0])

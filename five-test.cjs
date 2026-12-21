@@ -138,6 +138,15 @@ const { _electron } = require("playwright-core"),
       "build/x1.pdf",
       await press(proof, null, false, { x1: true }),
     );
+    const { PDFDocument, PDFName } = require("pdf-lib");
+    const marked = await PDFDocument.load(
+      await press(proof, null, false, { x1: true, marks: true }),
+    );
+    const sheet = marked.getPage(0);
+    assert.equal(sheet.getTrimBox().x, 18);
+    assert.equal(sheet.getTrimBox().width, 1080);
+    assert.equal(sheet.getWidth(), 1116);
+    assert(!sheet.node.has(PDFName.of("ArtBox")));
     for (const composite of [true, false]) {
       const out = await press(proof, null, false, {
         composite,
