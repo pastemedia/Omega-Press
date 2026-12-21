@@ -215,6 +215,8 @@ async function press(bytes, icc, preview, options = {}) {
     )
       throw Error("Choose a CMYK ICC output profile.");
     fs.writeFileSync(file("press.icc"), buf);
+    if (options.rgbProfile)
+      fs.copyFileSync(options.rgbProfile, file("input.icc"));
     fs.writeFileSync(
       file("issue.pdf"),
       await impose(await black(bytes, options.inks), options),
@@ -235,12 +237,16 @@ async function press(bytes, icc, preview, options = {}) {
     );
     await gs([
       "--permit-file-read=press.icc",
+      ...(options.rgbProfile
+        ? ["--permit-file-read=input.icc", "-sDefaultRGBProfile=input.icc"]
+        : []),
       "-sDEVICE=pdfwrite",
       x4 ? "-dPDFX=4" : "-dPDFX=3",
       x4 ? "-dCompatibilityLevel=1.6" : "-dCompatibilityLevel=1.3",
       "-sColorConversionStrategy=CMYK",
       "-sOutputICCProfile=press.icc",
       "-dPreserveSeparation=true",
+      "-dBlackPtComp=" + (options.bpc === false ? 0 : 1),
       "-dRenderIntent=" +
         ([0, 1, 2, 3].includes(options.intent) ? options.intent : 1),
       "-dEmbedAllFonts=true",
@@ -265,6 +271,27 @@ async function press(bytes, icc, preview, options = {}) {
         throw Error(
           "Ghostscript did not produce PDF/X-4 with XMP and output intent. Update Ghostscript 10.",
         );
+    }
+    if (preview && options.soft) {
+      const intent = [0, 1, 2, 3].includes(options.intent) ? options.intent : 1;
+      await gs([
+        "--permit-file-read=press.icc",
+        "-sDEVICE=png16m",
+        "-r110",
+        "-dFirstPage=1",
+        "-dLastPage=1",
+        "-dTextAlphaBits=4",
+        "-dGraphicsAlphaBits=4",
+        "-sDefaultCMYKProfile=press.icc",
+        "-dOverrideICC=true",
+        "-dRenderIntent=" + intent,
+        "-dBlackPtComp=" + (options.bpc === false ? 0 : 1),
+        "-sOutputFile=proof.png",
+        "out.pdf",
+      ]);
+      return (
+        "data:image/png;base64," + fs.readFileSync(file("proof.png"), "base64")
+      );
     }
     if (preview) {
       await gs([

@@ -1,3 +1,4 @@
+import { composeRun } from "./language";
 import { Issue, Frame, Mark, Format, fonts, styles } from "./model";
 export const paras: Record<string, Format> = {
   Lead: { ...styles.Body, bold: true, size: 14, after: 5 },
@@ -123,9 +124,13 @@ export function decorate(
       const left = Math.max(cursor, m.start),
         right = Math.min(end, m.end);
       if (right <= left) continue;
-      row.append(line.slice(cursor - pos, left - pos));
+      row.append(composeRun(line.slice(cursor - pos, left - pos), root, doc));
       const span = document.createElement("span");
-      span.textContent = line.slice(left - pos, right - pos);
+      span.textContent = composeRun(
+        line.slice(left - pos, right - pos),
+        root,
+        doc,
+      );
       paint(
         span,
         doc.characters?.[m.name] || chars[m.name] || {},
@@ -135,7 +140,10 @@ export function decorate(
       row.append(span);
       cursor = right;
     }
-    row.append(line.slice(cursor - pos) || (!line ? "\u200b" : ""));
+    row.append(
+      composeRun(line.slice(cursor - pos), root, doc) ||
+        (!line ? "\u200b" : ""),
+    );
     el.append(row);
     pos = end + 1;
   });

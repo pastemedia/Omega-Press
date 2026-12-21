@@ -67,98 +67,28 @@ export function paper(d: Issue) {
     content
   );
 }
-export function idml(d: Issue) {
-  const ns =
-      'xmlns:idPkg="http://ns.adobe.com/AdobeInDesign/idml/1.0/packaging"',
-    files: Record<string, Uint8Array> = {
-      mimetype: strToU8("application/vnd.adobe.indesign-idml-package"),
-    };
-  const w = (d.width || 1440) * 0.75,
-    h = (d.height || 1920) * 0.75;
-  let n = 100,
-    refs = "";
-  const xml = (k: string, t: string) =>
-    (files[k] = strToU8(
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + t,
-    ));
-  xml(
-    "META-INF/container.xml",
-    '<container><rootfiles><rootfile full-path="designmap.xml" media-type="text/xml"/></rootfiles></container>',
-  );
-  const stories = new Map<string, string>();
-  for (const q of d.pages)
-    for (const a of q.frames)
-      if (a.kind === "Text" && a.text) {
-        const key = "u" + n++,
-          file = "Stories/Story_" + key + ".xml";
-        stories.set(a.id, key);
-        xml(
-          file,
-          `<idPkg:Story ${ns} DOMVersion="8.0"><Story Self="${key}"><ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/$ID/[No paragraph style]"><CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]" PointSize="${a.size}">${a.text
-            .split("\n")
-            .map((t) => "<Content>" + escape(t) + "</Content>")
-            .join(
-              "<Br/>",
-            )}</CharacterStyleRange></ParagraphStyleRange></Story></idPkg:Story>`,
-        );
-        refs += '<idPkg:Story src="' + file + '"/>';
-      }
-  let spreads = "";
-  d.pages.forEach((q, i) => {
-    const key = "u" + n++,
-      file = "Spreads/Spread_" + key + ".xml";
-    let items = "";
-    for (const a of q.frames) {
-      const story = stories.get(a.id);
-      if (!story) continue;
-      const nodes = [
-        [0, 0],
-        [0, a.h],
-        [a.w, a.h],
-        [a.w, 0],
-      ]
-        .map(([x, y]) => {
-          const p = x * 0.75 + " " + y * 0.75;
-          return `<PathPointType Anchor="${p}" LeftDirection="${p}" RightDirection="${p}"/>`;
-        })
-        .join("");
-      items += `<TextFrame Self="u${n++}" ParentStory="${story}" ContentType="TextType" ItemLayer="u1" PreviousTextFrame="n" NextTextFrame="n" ItemTransform="1 0 0 1 ${a.x * 0.75} ${a.y * 0.75 - h / 2}"><Properties><PathGeometry><GeometryPathType PathOpen="false"><PathPointArray>${nodes}</PathPointArray></GeometryPathType></PathGeometry></Properties></TextFrame>`;
-    }
-    xml(
-      file,
-      `<idPkg:Spread ${ns} DOMVersion="8.0"><Spread Self="${key}" PageCount="1"><Page Self="u${n++}" Name="${i + 1}" GeometricBounds="0 0 ${h} ${w}" ItemTransform="1 0 0 1 0 ${-h / 2}" AppliedMaster="n"/>${items}</Spread></idPkg:Spread>`,
+import { idml, readIDML } from "./interchange";
+function flip(d: Issue) {
+  const html = paper(d);
+  return html
+    .replace(
+      "</style>",
+      `section{display:none;scroll-margin-top:1rem}section:target,body:not(:has(section:target)) section:first-of-type{display:block;animation:turn .27s ease-out;transform-origin:left center}@keyframes turn{from{opacity:.4;transform:perspective(1000px) rotateY(-12deg)}}@media(prefers-reduced-motion:reduce){section{animation:none!important}}@media print{section{display:block;break-before:page}}.turn{display:flex;justify-content:space-between;background:#f3f5f5;padding:1rem}</style>`,
+    )
+    .replace(
+      /<section id="p(\d+)">/g,
+      (tag, k) =>
+        tag +
+        '<nav class="turn">' +
+        (+k > 1 ? '<a href="#p' + (+k - 1) + '">← Previous</a>' : "") +
+        "<small>" +
+        k +
+        " / " +
+        d.pages.length +
+        "</small>" +
+        (+k < d.pages.length ? '<a href="#p' + (+k + 1) + '">Next →</a>' : "") +
+        "</nav>",
     );
-    spreads += '<idPkg:Spread src="' + file + '"/>';
-  });
-  xml(
-    "designmap.xml",
-    `<Document ${ns} DOMVersion="8.0" Self="d" StoryList="${[...stories.values()].join(" ")}"><Layer Self="u1" Name="Copy"/>${spreads}${refs}</Document>`,
-  );
-  return zipSync(files, { level: 0 });
-}
-export function readIDML(input: Uint8Array) {
-  let size = 0;
-  const parts = unzipSync(input, {
-    filter: (v) => {
-      if (!/^Stories\/[^/]+\.xml$/i.test(v.name)) return false;
-      size += v.originalSize;
-      if (size > 16e6) throw Error("Story data exceeds 16 MB");
-      return true;
-    },
-  });
-  const stories = Object.values(parts)
-    .map((v) => {
-      const xml = strFromU8(v);
-      if (/<!DOCTYPE/i.test(xml)) throw Error("Unsupported XML");
-      const tree = new DOMParser().parseFromString(xml, "application/xml");
-      if (tree.querySelector("parsererror")) throw Error("Invalid IDML story");
-      return Array.from(tree.querySelectorAll("Content,Br"))
-        .map((t) => (t.nodeName === "Br" ? "\n" : t.textContent))
-        .join("");
-    })
-    .filter(Boolean);
-  if (!stories.length) throw Error("No stories found");
-  return stories;
 }
 export function Exchange({
   api,
@@ -198,6 +128,9 @@ export function Exchange({
             stories appear in full at their first frame. Review reading order
             and convert legacy text to Unicode before distribution.
           </p>
+          <button onClick={() => run(() => api.output("html", flip(doc)))}>
+            Export flipbook
+          </button>
           <button onClick={() => run(() => api.output("html", paper(doc)))}>
             Export HTML edition
           </button>
@@ -206,9 +139,9 @@ export function Exchange({
       {tab === "IDML" && (
         <>
           <p>
-            Experimental text exchange. Export story frames or append imported
-            stories to fresh pages. Images, linked layout and styles require
-            reconstruction.
+            Experimental layout exchange. Imports append pages scaled to this
+            trim. Review linked frames, placed art, typography and overset.
+            External links, complex effects and masters need manual review.
           </p>
           <button onClick={() => run(() => api.output("idml", idml(doc)))}>
             Export IDML
@@ -223,24 +156,11 @@ export function Exchange({
                 if (file)
                   run(async () => {
                     if (file.size > 64e6) throw Error("Maximum 64 MB");
-                    const texts = readIDML(
+                    const next = readIDML(
                       new Uint8Array(await file.arrayBuffer()),
+                      doc,
                     );
-                    const pages = texts.map((t) => ({
-                      id: id(),
-                      label: "Imported story",
-                      frames: [
-                        frame(
-                          "Text",
-                          doc.margin,
-                          doc.margin,
-                          (doc.width || 1440) - 2 * doc.margin,
-                          (doc.height || 1920) - 2 * doc.margin,
-                          { text: t, cols: Math.min(3, doc.columns) },
-                        ),
-                      ],
-                    }));
-                    change({ ...doc, pages: [...doc.pages, ...pages] });
+                    change(next);
                     select(doc.pages.length);
                   });
               }}

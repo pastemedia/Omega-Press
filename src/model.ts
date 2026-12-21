@@ -52,6 +52,29 @@ export type Format = Partial<Style> & {
   underline?: boolean;
 };
 export type Frame = Style & {
+  group?: string;
+  rotation?: number;
+  composeMode?: "pretty" | "auto";
+  hyphenate?: boolean;
+  keep?: boolean;
+  lastLine?: "auto" | "justify" | "center";
+  imageFx?: {
+    light: number;
+    contrast: number;
+    saturation: number;
+    mask: string;
+    points: string;
+  };
+  gridStyle?: {
+    headers: number;
+    band: boolean;
+    head: string;
+    line: string;
+    pad: number;
+    weights: number[];
+    align: string[];
+    merges: Record<string, number>;
+  };
   directCMYK?: boolean;
   balanceColumns?: boolean;
   wordSpace?: number;
@@ -114,6 +137,9 @@ export type Booking = {
   frame?: string;
 };
 export type Issue = {
+  dictionary?: string;
+  rules?: string;
+  bpc?: boolean;
   version: 1;
   width?: number;
   height?: number;

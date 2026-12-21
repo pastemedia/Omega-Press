@@ -169,6 +169,24 @@ const { _electron } = require("playwright-core"),
       assert(d.pages[1].frames.at(-1).kind === "Rule");
       assert(!(await v.evaluate(() => document.body.dataset.err)));
       await v.locator(".main .frame").last().waitFor();
+      await w.locator(".thumb").first().click();
+      for (const page of [w, v]) {
+        await page.locator('.main [title="Masthead"]').first().click();
+        await click(page, "Edit story");
+        await page.getByLabel(/Live story/).check();
+      }
+      const original = await w.locator("textarea").inputValue();
+      await w.locator("textarea").fill("Early " + original);
+      await v.locator("textarea").fill(original + " Final");
+      for (const page of [w, v]) {
+        await page.waitForFunction(
+          (t) => document.querySelector("textarea")?.value === t,
+          "Early " + original + " Final",
+          { timeout: 15000 },
+        );
+        await click(page, "Close");
+      }
+      console.log("Live single-story collaboration OK");
       await click(v, "Live sync");
       await btn("Live sync");
       console.log("Concurrent saves OK");

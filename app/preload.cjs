@@ -3,6 +3,12 @@ contextBridge.exposeInMainWorld(
   "desktop",
   Object.fromEntries(
     [
+      "rgbProfile",
+      "salesLocation",
+      "sales",
+      "history",
+      "checkpoint",
+      "switchTab",
       "output",
       "importPage",
       "updateApp",

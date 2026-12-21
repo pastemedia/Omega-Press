@@ -28,6 +28,23 @@ function write(file, data) {
   fs.renameSync(temp, file);
 }
 app.whenReady().then(() => {
+  let rgbProfile;
+  const sessions = new Map();
+  let lastAuto = 0;
+  ipcMain.handle("switchTab", (_, old, next, drop) => {
+    if (!drop)
+      sessions.set(old, { current, revision, snapshot, dirty, lastAuto });
+    const state = sessions.get(next) || {};
+    sessions.delete(next);
+    current = state.current;
+    revision = state.revision;
+    snapshot = state.snapshot;
+    dirty = !!state.dirty;
+    lastAuto = state.lastAuto || 0;
+    pending = null;
+    pendingDoc = null;
+    incoming = null;
+  });
   const recovery = path.join(app.getPath("userData"), "Recovery.newspaper");
   Menu.setApplicationMenu(null);
   session.defaultSession.setPermissionRequestHandler(
@@ -46,6 +63,30 @@ app.whenReady().then(() => {
       nodeIntegration: false,
     },
   });
+  const checkpoint = require("./archive.cjs")(
+    app.getPath("userData"),
+    ipcMain,
+    dialog,
+    win,
+  );
+  ipcMain.handle("rgbProfile", async (_, reset) => {
+    if (reset) rgbProfile = undefined;
+    else {
+      const r = await dialog.showOpenDialog(win, {
+        filters: [{ name: "RGB input profile", extensions: ["icc", "icm"] }],
+      });
+      if (r.filePaths[0]) {
+        const buf = fs.readFileSync(r.filePaths[0]);
+        if (
+          buf.toString("ascii", 16, 20) !== "RGB " ||
+          buf.toString("ascii", 36, 40) !== "acsp"
+        )
+          throw Error("Choose an RGB profile.");
+        rgbProfile = r.filePaths[0];
+      }
+    }
+    return rgbProfile ? path.basename(rgbProfile) : "Default RGB";
+  });
   require("./io.cjs").register({ app, ipcMain, dialog }, win);
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
@@ -60,13 +101,27 @@ app.whenReady().then(() => {
     );
   }
   win.on("close", (e) => {
-    if (!discard()) e.preventDefault();
+    if (!dirty && ![...sessions.values()].some((s) => s.dirty)) return;
+    if (
+      dialog.showMessageBoxSync(win, {
+        message: "Close all tabs and discard unsaved changes?",
+        buttons: ["Keep editing", "Discard"],
+        cancelId: 0,
+      }) !== 1
+    )
+      e.preventDefault();
   });
   ipcMain.handle("discard", discard);
   ipcMain.handle("dirty", (_, value) => {
     dirty = value;
   });
-  ipcMain.handle("autosave", (_, data) => write(recovery, data));
+  ipcMain.handle("autosave", (_, data) => {
+    write(recovery, data);
+    if (Date.now() - lastAuto >= 60000) {
+      checkpoint(data);
+      lastAuto = Date.now();
+    }
+  });
   ipcMain.handle("recover", () => {
     for (const f of [recovery, recovery + ".bak"])
       try {
@@ -169,6 +224,7 @@ app.whenReady().then(() => {
           throw Error(
             "Another editor changed this issue. Save your work under a new name and reopen the latest shared file.",
           );
+        if (file === current) checkpoint(fs.readFileSync(current, "utf8"));
         write(file, data);
         revision = digest(data);
       } finally {
@@ -210,7 +266,7 @@ app.whenReady().then(() => {
     return (await reply.json()).response;
   });
   ipcMain.handle("pdf", async (_, name, mode, options = {}) => {
-    const preview = mode === "plates";
+    const preview = mode === "plates" || mode === "soft";
     if (mode !== "rgb" && mode !== "press" && mode !== "x4" && !preview)
       throw Error("Unknown print mode");
     const { filePath } = preview
@@ -231,6 +287,8 @@ app.whenReady().then(() => {
         ? await require("./press.cjs").impose(bytes, options)
         : await require("./press.cjs").press(bytes, profile, preview, {
             ...options,
+            rgbProfile,
+            soft: mode === "soft",
             x4: mode === "x4",
           });
     if (preview) return output;

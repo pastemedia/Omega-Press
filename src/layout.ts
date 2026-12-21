@@ -1,3 +1,4 @@
+import { composeRun } from "./language";
 import { decorate, lang } from "./type";
 import { Issue, Frame } from "./model";
 export function neutral(ink: string) {
@@ -28,7 +29,14 @@ export function typography(f: Frame, d?: Issue) {
       ? '"locl","ccmp","liga","clig","mark","mkmk"'
       : "normal",
     wordSpacing: (f.wordSpace || 0) + "px",
-    textWrapStyle: f.balance ? ("balance" as const) : ("auto" as const),
+    textAlignLast: f.lastLine || ("auto" as const),
+    hyphens: "manual" as const,
+    textWrapStyle:
+      f.composeMode === "pretty"
+        ? ("pretty" as const)
+        : f.balance
+          ? ("balance" as const)
+          : ("auto" as const),
     lineBreak: f.strictBreak ? ("strict" as const) : ("auto" as const),
     fontKerning: "normal" as const,
     color: f.ink,
@@ -60,7 +68,7 @@ function fit(
   probe.style.width = width + "px";
   function fits(n: number) {
     if (root.marks?.length) decorate(probe, value.slice(0, n), offset, root, d);
-    else probe.textContent = value.slice(0, n);
+    else probe.textContent = composeRun(value.slice(0, n), root, d);
     return (
       probe.getBoundingClientRect().height <= height + 0.01 &&
       probe.scrollWidth <= width + 1
@@ -84,6 +92,10 @@ function fit(
     else hi = n;
   }
   // Do not start the next run with a danda, cheikhei or a combining sign.
+  if (root.keep) {
+    const paragraph = value.lastIndexOf("\n", lo - 1) + 1;
+    if (paragraph > 0 && paragraph <= lo) return paragraph;
+  }
   const orphan = /^[\p{M}।॥꯫,.:;!?%)”’]/u;
   const cut =
     Math.max(value.lastIndexOf(" ", lo - 1), value.lastIndexOf("\n", lo - 1)) +

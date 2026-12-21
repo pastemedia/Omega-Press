@@ -905,3 +905,62 @@ tr:first-child {
 .exchange button:hover {
   background: #d8f3ee;
 }
+.tabs4 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  overflow: auto;
+  background: #e8edf3;
+  border-bottom: 1px solid #cbd5df;
+  padding: 3px 14px 0;
+  scrollbar-width: thin;
+}
+.tabs4 button,
+.tabs4 b {
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 240px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  padding: 6px 10px;
+}
+.tabs4 b {
+  background: white;
+  border-radius: 5px 5px 0 0;
+  border-top: 2px solid #028675;
+}
+.facing {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px #a5b0bb;
+}
+.facing:hover {
+  outline: 2px solid #018477;
+}
+.alsoSelected {
+  outline: calc(2px * var(--s)) dashed #206fe4;
+}
+.modal:has(.cells4) {
+  width: min(890px, 92vw);
+}
+.cells4 {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.modal:has(.proof4) {
+  width: auto;
+}
+.proof4 {
+  max-height: 70vh;
+  max-width: 84vw;
+  object-fit: contain;
+}
+.objects4 label {
+  min-width: 0;
+}

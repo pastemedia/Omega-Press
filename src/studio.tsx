@@ -1,3 +1,4 @@
+import { Office } from "./office";
 import React, { useState as state, useEffect, useRef } from "react";
 import { Issue, Frame, Booking, id, Page, frame } from "./model";
 import { compose, typography } from "./layout";
@@ -653,6 +654,7 @@ export function Studio(props: any) {
   const { modal, add, close } = props;
   const [tab, set] = state("");
   useEffect(() => set(""), [modal]);
+  if (modal === "Versions") return <Office {...props} tab="Versions" />;
   if (modal !== "Studio" && modal !== "Page size") return null;
   const current = modal === "Page size" ? modal : tab;
   return !current ? (
@@ -667,6 +669,9 @@ export function Studio(props: any) {
           [Newspaper, "E-paper"],
           [ScanLine, "Press checks"],
           [Users, "Team server"],
+          [Users, "Customers"],
+          [BookOpen, "Language"],
+          [PenTool, "Recipes"],
           [Download, "Updates"],
         ].map(([Icon, s]: any) => (
           <button key={s} onClick={() => set(s)}>
@@ -729,6 +734,8 @@ export function Studio(props: any) {
         </>
       ) : current === "Ad register" ? (
         <Ledger {...props} />
+      ) : ["Customers", "Language", "Recipes"].includes(current) ? (
+        <Office {...props} tab={current} />
       ) : (
         <Exchange {...props} tab={current} />
       )}

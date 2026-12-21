@@ -1,10 +1,10 @@
 {
   "name": "folio-press-pro",
-  "version": "3.5.0",
+  "version": "4.0.0",
   "description": "",
   "main": "app/main.cjs",
   "scripts": {
-    "test": "node test.cjs && node pro-test.cjs && node studio-test.cjs && node desktop-test.cjs",
+    "test": "node test.cjs && node pro-test.cjs && node studio-test.cjs && node desktop-test.cjs && node four-test.cjs",
     "build": "esbuild src/editor.tsx --bundle --minify --loader:.woff2=file --loader:.woff=file --outfile=app/editor.js && esbuild src/press.cjs --platform=node --bundle --minify --outfile=app/press.cjs"
   },
   "keywords": [],
@@ -21,6 +21,7 @@
     "@types/utif": "^3.0.6",
     "esbuild": "^0.28.2",
     "fflate": "^0.8.4",
+    "hyphen": "1.14.1",
     "lucide-react": "^1.94.0",
     "pdf-lib": "^1.17.1",
     "playwright-core": "^1.66.1",

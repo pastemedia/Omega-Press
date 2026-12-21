@@ -133,6 +133,11 @@ const { _electron } = require("playwright-core"),
           .locator(".exchange input[type=file]")
           .setInputFiles("build/desk.idml");
         await hide();
+        assert.equal(await w.locator(".thumb").count(), 6);
+        await w.locator(".thumb").nth(4).click();
+        assert((await w.locator(".main").textContent()).includes("Live copy"));
+        assert((await w.locator(".main .frame").count()) >= 3);
+        console.log("IDML page and frame round trip OK");
       } else await btn("Close");
     }
     await file("build/desk.pdf");
@@ -182,7 +187,7 @@ const { _electron } = require("playwright-core"),
     await btn("Close");
     assert.deepEqual(errors, []);
     assert(!(await w.evaluate(() => document.body.dataset.err)));
-    console.log("3.5 desktop tests passed");
+    console.log("Desktop tools passed");
   } finally {
     await app.evaluate(({ app }) => app.exit());
   }

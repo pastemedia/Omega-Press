@@ -174,7 +174,16 @@ import {
   Inline,
   PanelHandle,
 } from "./studio";
+import { ObjectTools, GridRows, Cells, clipping, ProofCopy } from "./workbench";
+import { composeRun } from "./language";
 function App() {
+  const [spread, Spread] = state(false),
+    [extra, Extra] = state<string[]>([]),
+    [proof, Proof] = state("");
+  const [tab, Tab] = state<string>(() => id()),
+    [tabs, Tabs] = state<any[]>([]);
+  const tabBusy = useRef(false);
+
   const [inline, InlineSet] = state(""),
     [panels, PanelsSet] = state<string>(localStorage.panels35 || "Docked");
   const [floating, Float] = state({
@@ -198,6 +207,7 @@ function App() {
   }, []);
   const [range, setRange] = state("");
 
+  const [rgbName, RGB] = state("Default RGB");
   const [profile, setProfile] = state("FOGRA39 coated"),
     [plates, setPlates] = state<string[]>([]),
     [mode, setMode] = state("rgb");
@@ -252,67 +262,97 @@ function App() {
     Team(result.role);
     Live(true);
   }
+  const [storySync, StorySync] = state(false);
+  const streaming = storySync && modal === "Edit story";
   const [live, Live] = state(false),
     dragging = useRef(false);
   useEffect(() => {
-    if (!live || modal || inline) return;
+    if (!live || (modal && !streaming) || inline) return;
     let cancelled = false,
       running = false;
-    const timer = setInterval(async () => {
-      if (
-        running ||
-        dragging.current ||
-        document.activeElement?.matches("input,textarea,select")
-      )
-        return;
-      running = true;
-      try {
-        const result = await (team ? api.teamSync : api.sync)(serialize(doc));
+    const timer = setInterval(
+      async () => {
         if (
-          cancelled ||
-          last.current !== doc ||
+          running ||
           dragging.current ||
-          document.activeElement?.matches("input,textarea,select")
+          (!streaming &&
+            document.activeElement?.matches("input,textarea,select"))
         )
           return;
-        if (result.busy) {
-          U("Shared issue busy · retrying");
-          return;
-        }
-        if (result.doc) {
-          validate(result.doc);
-          const pos = result.doc.pages.findIndex((q: Page) => q.id === p.id);
-          undo.current = [];
-          redo.current = [];
-          D(result.doc);
-          P(Math.max(0, pos));
-          await (team ? api.teamAck : api.ack)(result.hash);
-        }
-        if (last.current === doc || last.current === result.doc) {
-          Q(false);
-          api.dirty(false);
-          U("Shared issue synced");
-        }
-      } catch (e) {
-        if (!cancelled) {
-          Live(false);
-          if (team) {
-            Team("");
-            api.team("");
+        running = true;
+        try {
+          const result = await (team ? api.teamSync : api.sync)(serialize(doc));
+          if (
+            cancelled ||
+            last.current !== doc ||
+            dragging.current ||
+            (!streaming &&
+              document.activeElement?.matches("input,textarea,select"))
+          )
+            return;
+          if (result.busy) {
+            U("Shared issue busy · retrying");
+            return;
           }
-          saveAs.current = true;
-          U("Sync paused");
-          alert("Sync paused. " + String(e));
+          if (result.doc) {
+            validate(result.doc);
+            const pos = result.doc.pages.findIndex((q: Page) => q.id === p.id);
+            undo.current = [];
+            redo.current = [];
+            if (streaming) {
+              const remote = result.doc.pages
+                .flatMap((q: Page) => q.frames)
+                .find((a: Frame) => a.id === source?.id);
+              if (!remote || remote.marks?.length || remote.font !== draftFont)
+                throw Error(
+                  "Story formatting changed. Save a copy before rejoining.",
+                );
+              if (remote.text !== draft) {
+                const el = refBox.current,
+                  start = el?.selectionStart || 0,
+                  end = el?.selectionEnd || 0;
+                const shift = remote.text.length - draft.length;
+                T(remote.text);
+                requestAnimationFrame(() =>
+                  el?.setSelectionRange(
+                    Math.max(0, start + shift),
+                    Math.max(0, end + shift),
+                  ),
+                );
+              }
+            }
+            D(result.doc);
+            P(Math.max(0, pos));
+            await (team ? api.teamAck : api.ack)(result.hash);
+          }
+          if (last.current === doc || last.current === result.doc) {
+            Q(false);
+            api.dirty(false);
+            U("Shared issue synced");
+          }
+        } catch (e) {
+          if (!cancelled) {
+            Live(false);
+            StorySync(false);
+            if (team) {
+              Team("");
+              api.team("");
+            }
+            saveAs.current = true;
+            U("Sync paused");
+            alert("Sync paused. " + String(e));
+          }
+        } finally {
+          running = false;
         }
-      } finally {
-        running = false;
-      }
-    }, 1600);
+      },
+      streaming ? 850 : 1600,
+    );
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [live, modal, doc, pi, inline, team]);
+  }, [live, modal, doc, pi, inline, team, streaming]);
   const index = Math.min(pi, doc.pages.length - 1),
     p = doc.pages[index],
     f = p.frames.find((a) => a.id === sel),
@@ -393,6 +433,78 @@ function App() {
       )
         warnings.push({ page, id: a.id, msg: "Check font • " + a.font });
     }
+  const chosen = f
+    ? p.frames.filter(
+        (a) =>
+          !a.locked &&
+          (a.id === sel ||
+            extra.includes(a.id) ||
+            (f.group && a.group === f.group)),
+      )
+    : [];
+  const facing = spread && doc.pages.length > 1;
+  const mate = facing ? doc.pages[index % 2 ? index - 1 : index + 1] : null;
+  const viewScale =
+    mate && !zoom
+      ? Math.min(scale, (area.current?.clientWidth || 900) / (2 * W + 220))
+      : scale;
+  useEffect(() => Extra([]), [index, sel, tab]);
+  async function switchIssue(next: string, drop = false, recovered?: Issue) {
+    if (live || team) {
+      alert("Disconnect sharing before switching issues.");
+      return;
+    }
+    if (tabBusy.current || next === tab) return;
+    if (
+      drop &&
+      dirty &&
+      !confirm("Close this tab and discard its unsaved changes?")
+    )
+      return;
+    if (recovered) validate(recovered);
+    tabBusy.current = true;
+    try {
+      const target = tabs.find((t) => t.id === next);
+      const open = tabs.filter((t) => t.id !== next);
+      if (!drop)
+        open.push({
+          id: tab,
+          doc,
+          index,
+          dirty,
+          undo: undo.current,
+          redo: redo.current,
+          as: saveAs.current,
+        });
+      await api.switchTab(tab, next, drop);
+      Tabs(open);
+      Tab(next);
+      reset(
+        target?.doc || recovered || issue(false),
+        recovered ? "Recovered to a new tab" : "Ready",
+      );
+      P(target?.index || 0);
+      undo.current = target?.undo || [];
+      redo.current = target?.redo || [];
+      saveAs.current = target?.as ?? true;
+      Q(!!target?.dirty || !!recovered);
+      api.dirty(!!target?.dirty || !!recovered);
+      Z(0);
+    } finally {
+      tabBusy.current = false;
+    }
+  }
+  const applyObjects = (objects: Frame[]) =>
+    update(p.frames.map((v) => objects.find((o) => o.id === v.id) || v));
+  useEffect(() => {
+    if (streaming && source && draft !== source.text) {
+      const pages = doc.pages.map((q) => ({
+        ...q,
+        frames: q.frames.map((a) => (a === source ? { ...a, text: draft } : a)),
+      }));
+      change({ ...doc, pages }, false);
+    }
+  }, [streaming, draft]);
   function blocked(ids: number[]) {
     return !!doc.strict && warnings.some((w) => ids.includes(w.page));
   }
@@ -429,6 +541,27 @@ function App() {
     });
   }
   function patch(opts: Partial<Frame>, which = f) {
+    if (
+      which === f &&
+      which &&
+      chosen.length > 1 &&
+      opts.w === undefined &&
+      opts.h === undefined &&
+      (opts.x !== undefined || opts.y !== undefined)
+    ) {
+      const dx = clamp(
+        (opts.x ?? which.x) - which.x,
+        -Math.min(...chosen.map((a) => a.x)),
+        W - Math.max(...chosen.map((a) => a.x + a.w)),
+      );
+      const dy = clamp(
+        (opts.y ?? which.y) - which.y,
+        -Math.min(...chosen.map((a) => a.y)),
+        H - Math.max(...chosen.map((a) => a.y + a.h)),
+      );
+      applyObjects(chosen.map((a) => ({ ...a, x: a.x + dx, y: a.y + dy })));
+      return;
+    }
     if (!which || which.masterItem || (which.locked && opts.locked !== false))
       return;
     change({
@@ -575,14 +708,15 @@ function App() {
       )
     )
       return alert("Set a process fill for every spot or overprint object.");
+    const isPreview = ["plates", "soft"].includes(output);
     const subset = single ? [index] : rangePages;
     if (
-      output !== "plates" &&
+      !isPreview &&
       blocked(subset.length ? subset : doc.pages.map((_, i) => i))
     )
       return;
     let after = "";
-    printingSet(output !== "plates" && !!pressOptions.bleed);
+    printingSet(!isPreview && !!pressOptions.bleed);
     setPressView(output !== "rgb");
     document.body.classList.toggle("press", output !== "rgb");
     B(subset);
@@ -605,14 +739,18 @@ function App() {
           (output === "press" ? "-CMYK" : output === "x4" ? "-X4" : ""),
         output,
         {
-          ...(output === "plates" ? {} : pressOptions),
+          ...(isPreview ? {} : pressOptions),
+          bpc: doc.bpc,
           width: W * 0.75,
           height: H * 0.75,
           intent: doc.intent,
           inks: inkRef.current,
         },
       );
-      if (output === "plates") {
+      if (output === "soft") {
+        Proof(result);
+        after = "Soft proof";
+      } else if (output === "plates") {
         setPlates(result.map(plateUrl));
         after = "Plate preview";
       } else if (result) U("PDF exported");
@@ -676,6 +814,7 @@ function App() {
     const t = layout.roots[a.id] || a;
     if (t.locked) return;
     S(a.id);
+    StorySync(false);
     T(t.text);
     setMarks(t.marks || []);
     pickFont(t.font);
@@ -807,6 +946,13 @@ function App() {
     if (preview) return;
     e.preventDefault();
     e.stopPropagation();
+    if (e.shiftKey && f && !a.locked && !f.locked && !handle) {
+      Extra((old) =>
+        old.includes(a.id) ? old.filter((k) => k !== a.id) : [...old, a.id],
+      );
+      return;
+    }
+    if (!handle) Extra([]);
     S(a.id);
     if (a.locked) return;
     dragging.current = true;
@@ -838,8 +984,8 @@ function App() {
       return n + (Math.abs(delta) < 5 / scale ? delta : 0);
     };
     function move(ev: PointerEvent) {
-      const dx = (ev.clientX - sx) / scale,
-        dy = (ev.clientY - sy) / scale;
+      const dx = (ev.clientX - sx) / viewScale,
+        dy = (ev.clientY - sy) / viewScale;
       if (!pos && Math.abs(dx) + Math.abs(dy) < 3) return;
       let { x, y, w, h } = a;
       if (!handle) {
@@ -872,7 +1018,24 @@ function App() {
       dragging.current = false;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
-      if (pos) patch(pos, a);
+      if (pos && !handle && a.group) {
+        const members = p.frames.filter(
+          (m) => m.group === a.group && !m.locked,
+        );
+        const dx = clamp(
+          pos.x! - a.x,
+          -Math.min(...members.map((m) => m.x)),
+          W - Math.max(...members.map((m) => m.x + m.w)),
+        );
+        const dy = clamp(
+          pos.y! - a.y,
+          -Math.min(...members.map((m) => m.y)),
+          H - Math.max(...members.map((m) => m.y + m.h)),
+        );
+        el.style.left = a.x + dx + "px";
+        el.style.top = a.y + dy + "px";
+        applyObjects(members.map((m) => ({ ...m, x: m.x + dx, y: m.y + dy })));
+      } else if (pos) patch(pos, a);
     }
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
@@ -956,6 +1119,7 @@ function App() {
         ...f,
         id: id(),
         next: "",
+        group: undefined,
         locked: false,
         x: Math.min(W - f.w, f.x + 20),
         y: Math.min(H - f.h, f.y + 20),
@@ -1004,7 +1168,11 @@ function App() {
                   ? "krule "
                   : "") +
                 (editing ? "live " : "") +
-                (selected ? "selected" : "")
+                (selected
+                  ? "selected"
+                  : editing && chosen.includes(a)
+                    ? "alsoSelected"
+                    : "")
               }
               title={editing ? a.label : undefined}
               onPointerDown={editing ? (e) => drag(e, a) : undefined}
@@ -1022,6 +1190,9 @@ function App() {
                   : undefined
               }
               style={{
+                transform: a.rotation
+                  ? "rotate(" + a.rotation + "deg)"
+                  : undefined,
                 left: a.x - l,
                 top: a.y - t,
                 width: a.w + l + r,
@@ -1044,6 +1215,7 @@ function App() {
               <div
                 className="clip"
                 style={{
+                  clipPath: clipping(a),
                   visibility: editing && inline === a.id ? "hidden" : undefined,
                 }}
               >
@@ -1066,6 +1238,9 @@ function App() {
                         height: a.crop * 100 + "%",
                         left: (1 - a.crop) * a.px + "%",
                         top: (1 - a.crop) * a.py + "%",
+                        filter: a.imageFx
+                          ? `brightness(${a.imageFx.light}%) contrast(${a.imageFx.contrast}%) saturate(${a.imageFx.saturation}%)`
+                          : undefined,
                         objectFit: a.fit as any,
                         objectPosition: a.px + "% " + a.py + "%",
                       }}
@@ -1078,15 +1253,7 @@ function App() {
                   ) : null)}
                 {a.kind === "Table" && (
                   <table style={{ ...typography(a), color: ink }}>
-                    <tbody>
-                      {a.text.split("\n").map((row, i) => (
-                        <tr key={i}>
-                          {row.split("\t").map((cell, j) => (
-                            <td key={j}>{cell}</td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
+                    <GridRows a={a} />
                   </table>
                 )}
                 {layout.jumps[a.id]?.from && (
@@ -1140,7 +1307,7 @@ function App() {
                         }}
                       />
                     ) : (
-                      value
+                      composeRun(value, layout.roots[a.id] || a, doc)
                     )}
                   </div>
                 ))}
@@ -1307,7 +1474,7 @@ function App() {
       <main className={focus ? "focus" : ""}>
         <nav>
           <div className="brand">
-            <Newspaper size={23} /> Folio Press <em>PRO 3.5</em>
+            <Newspaper size={23} /> Folio Press <em>PRO 4.0</em>
           </div>
           <Btn
             icon={FilePlus2}
@@ -1370,6 +1537,37 @@ function App() {
             onClick={() => M("Export PDF")}
           />
         </nav>
+        <div className="tabs4">
+          {tabs.map((t) => (
+            <button key={t.id} onClick={() => switchIssue(t.id)}>
+              {t.doc.title}
+              {t.dirty ? " •" : ""}
+            </button>
+          ))}
+          <b>
+            {doc.title}
+            {dirty ? " •" : ""}
+          </b>
+          <button
+            aria-label="Close tab"
+            onClick={() => switchIssue(tabs.at(-1)?.id || id(), true)}
+          >
+            ×
+          </button>
+          <button onClick={() => switchIssue(id())}>＋ New tab</button>
+          <span className="grow" />
+          <button onClick={() => M("Versions")}>Versions</button>
+          <button
+            data-active={spread}
+            onClick={() => {
+              Z(0);
+              Spread(!spread);
+            }}
+          >
+            Facing pages
+          </button>
+          <button onClick={() => exportPDF(true, "soft")}>Soft proof</button>
+        </div>
         <div className="commands">
           <Btn label="Studio" icon={Settings2} onClick={() => M("Studio")} />
           <Btn
@@ -1471,7 +1669,7 @@ function App() {
             tip="Zoom out"
             onClick={() => Z(Math.max(0.15, scale / 1.2))}
           />
-          <b>{Math.round(scale * 100)}%</b>
+          <b>{Math.round(viewScale * 100)}%</b>
           <Btn
             icon={ZoomIn}
             tip="Zoom in"
@@ -1558,18 +1756,44 @@ function App() {
           <div className="workspace" ref={area} onPointerDown={() => S("")}>
             <div
               className="mat"
-              style={{ width: W * scale, height: H * scale }}
+              style={{
+                width: W * viewScale * (mate ? 2 : 1),
+                height: H * viewScale,
+              }}
               onPointerDown={(e) => e.stopPropagation()}
             >
               {!preview &&
-                [Math.ceil(W / 96), Math.ceil(H / 96)].map((n, i) => (
-                  <div className={"ruler r" + i} key={i}>
-                    {Array.from({ length: n }, (_, j) => (
-                      <span key={j}>{j}</span>
-                    ))}
-                  </div>
-                ))}
-              <div className="viewport">{paper(p, "main", scale)}</div>
+                [Math.ceil((W * (mate ? 2 : 1)) / 96), Math.ceil(H / 96)].map(
+                  (n, i) => (
+                    <div className={"ruler r" + i} key={i}>
+                      {Array.from({ length: n }, (_, j) => (
+                        <span key={j}>{j}</span>
+                      ))}
+                    </div>
+                  ),
+                )}
+              <div
+                className="viewport"
+                style={{
+                  left: mate && index % 2 ? W * viewScale - 8 : -8,
+                  width: W * viewScale + 16,
+                }}
+              >
+                {paper(p, "main", viewScale)}
+              </div>
+              {mate && (
+                <div
+                  className="facing"
+                  title="Activate facing page"
+                  style={{
+                    width: W * viewScale,
+                    left: index % 2 ? 0 : W * viewScale,
+                  }}
+                  onClick={() => select(doc.pages.indexOf(mate))}
+                >
+                  {paper(mate, "mini", viewScale)}
+                </div>
+              )}
             </div>
           </div>
           <aside
@@ -1770,6 +1994,13 @@ function App() {
                   </fieldset>
                 </section>
                 <fieldset disabled={f.locked}>
+                  <ObjectTools
+                    f={f}
+                    patch={patch}
+                    items={chosen}
+                    apply={applyObjects}
+                    table={() => M("Table cells")}
+                  />
                   {f.kind === "Table" && (
                     <section>
                       <Btn label="Edit table" onClick={() => edit(f)} />
@@ -2221,7 +2452,18 @@ function App() {
       </div>
       {modal && (
         <Modal title={modal} close={() => modal !== "Exporting PDF" && close()}>
+          {modal === "Table cells" && f && <Cells {...{ f, patch, close }} />}
+          {modal === "Soft proof" && (
+            <>
+              <small>
+                {profile} · 110 dpi screen simulation. Review on a calibrated
+                display.
+              </small>
+              <img className="proof4" src={proof} />
+            </>
+          )}
           <Studio
+            restore={(d: Issue) => switchIssue(id(), false, d)}
             {...{
               doc,
               index,
@@ -2260,7 +2502,7 @@ function App() {
           {modal === "Edit story" && source && (
             <>
               <div className="row">
-                {fontSelect(source)}
+                {!streaming && fontSelect(source)}
                 <span>
                   {
                     Array.from(
@@ -2274,7 +2516,7 @@ function App() {
                   graphemes
                 </span>
               </div>
-              {source.kind === "Text" && (
+              {!streaming && source.kind === "Text" && (
                 <RunTools
                   {...{ doc, change, draft, refBox, marks }}
                   update={setMarks}
@@ -2322,55 +2564,81 @@ function App() {
                   ))}
                 </div>
               )}
-              <Writer
-                text={draft}
-                set={(s) => {
+              {!streaming && (
+                <Writer
+                  text={draft}
+                  set={(s) => {
+                    setMarks(rebase(marks, draft, s) || []);
+                    T(s);
+                  }}
+                  font={source.font}
+                  unicode={() => pickFont(fonts[2])}
+                  headline={(title) => {
+                    const heading = frame(
+                      "Text",
+                      source.x,
+                      Math.max(0, source.y - 70),
+                      source.w,
+                      68,
+                      {
+                        ...styles.Headline,
+                        font: draftFont,
+                        text: title,
+                        label: "Headline",
+                      },
+                    );
+                    change({
+                      ...doc,
+                      pages: doc.pages.map((q) =>
+                        q.frames.includes(source)
+                          ? {
+                              ...q,
+                              frames: [
+                                ...q.frames.map((a) =>
+                                  a === source
+                                    ? {
+                                        ...a,
+                                        text: draft,
+                                        font: draftFont,
+                                        marks,
+                                      }
+                                    : a,
+                                ),
+                                heading,
+                              ],
+                            }
+                          : q,
+                      ),
+                    });
+                    select(
+                      doc.pages.findIndex((q) => q.frames.includes(source)),
+                      heading.id,
+                    );
+                  }}
+                />
+              )}
+              {live &&
+                team !== "reader" &&
+                source.kind === "Text" &&
+                !marks.length &&
+                draftFont === source.font && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={storySync}
+                      onChange={(e) => StorySync(e.target.checked)}
+                    />
+                    Live story · save plain copy while typing. Changes are
+                    shared even if you close.
+                  </label>
+                )}
+              <ProofCopy
+                doc={doc}
+                draft={draft}
+                box={refBox}
+                set={(s: string) => {
                   setMarks(rebase(marks, draft, s) || []);
                   T(s);
-                }}
-                font={source.font}
-                unicode={() => pickFont(fonts[2])}
-                headline={(title) => {
-                  const heading = frame(
-                    "Text",
-                    source.x,
-                    Math.max(0, source.y - 70),
-                    source.w,
-                    68,
-                    {
-                      ...styles.Headline,
-                      font: draftFont,
-                      text: title,
-                      label: "Headline",
-                    },
-                  );
-                  change({
-                    ...doc,
-                    pages: doc.pages.map((q) =>
-                      q.frames.includes(source)
-                        ? {
-                            ...q,
-                            frames: [
-                              ...q.frames.map((a) =>
-                                a === source
-                                  ? {
-                                      ...a,
-                                      text: draft,
-                                      font: draftFont,
-                                      marks,
-                                    }
-                                  : a,
-                              ),
-                              heading,
-                            ],
-                          }
-                        : q,
-                    ),
-                  });
-                  select(
-                    doc.pages.findIndex((q) => q.frames.includes(source)),
-                    heading.id,
-                  );
                 }}
               />
               <FitReport {...{ doc, source, draft, draftFont, marks }} />
@@ -2676,7 +2944,39 @@ function App() {
                   </div>
                   {(mode === "press" || mode === "x4") && (
                     <div className="probox">
-                      <strong>{profile}</strong>
+                      <strong>Output · {profile}</strong>
+                      <div className="row">
+                        <small>Input · {rgbName}</small>
+                        <button
+                          onClick={async () => {
+                            try {
+                              RGB(await api.rgbProfile(false));
+                            } catch (e) {
+                              alert(e);
+                            }
+                          }}
+                        >
+                          Assign RGB
+                        </button>
+                        <button
+                          onClick={async () => RGB(await api.rgbProfile(true))}
+                        >
+                          Clear RGB
+                        </button>
+                      </div>
+                      <label className="check">
+                        <input
+                          type="checkbox"
+                          checked={doc.bpc !== false}
+                          onChange={(e) =>
+                            change({ ...doc, bpc: e.target.checked })
+                          }
+                        />
+                        Black point compensation
+                      </label>
+                      <button onClick={() => exportPDF(true, "soft")}>
+                        Simulate press colour
+                      </button>
                       <label>
                         Image rendering intent
                         <select

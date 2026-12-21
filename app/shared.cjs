@@ -1,6 +1,37 @@
 const { isDeepStrictEqual: equal } = require("node:util");
 
-// Merge only whole frames. Text, style ranges and image geometry stay together.
+// Changes in different grapheme ranges can coexist. Ambiguous spans stay conflicts.
+function mergeText(base, left, right, conflict) {
+  const split = (s) =>
+    Array.from(new Intl.Segmenter("mni").segment(s), (v) => v.segment);
+  const before = split(base);
+  function delta(value) {
+    const after = split(value);
+    let a = 0,
+      b = 0;
+    while (a < Math.min(before.length, after.length) && before[a] === after[a])
+      a++;
+    while (
+      b < Math.min(before.length, after.length) - a &&
+      before[before.length - 1 - b] === after[after.length - 1 - b]
+    )
+      b++;
+    return {
+      start: a,
+      end: before.length - b,
+      text: after.slice(a, after.length - b).join(""),
+    };
+  }
+  const [x, y] = [delta(left), delta(right)].sort((a, b) => a.start - b.start);
+  if (x.end > y.start || x.start === y.start) conflict();
+  return (
+    before.slice(0, x.start).join("") +
+    x.text +
+    before.slice(x.end, y.start).join("") +
+    y.text +
+    before.slice(y.end).join("")
+  );
+}
 function merge(base, local, remote) {
   function combine(b, l, r, path) {
     if (equal(l, r) || equal(b, r)) return l;
@@ -12,6 +43,23 @@ function merge(base, local, remote) {
           ". Save a separate copy and reopen the shared issue.",
       );
     };
+    if (
+      path.startsWith("frame ") &&
+      b &&
+      l &&
+      r &&
+      b.kind === "Text" &&
+      [b, l, r].every(
+        (f) =>
+          !f.marks?.length &&
+          typeof f.text === "string" &&
+          f.text.length < 250000,
+      )
+    ) {
+      const clean = ({ text, marks, ...fields }) => fields;
+      if (equal(clean(b), clean(l)) && equal(clean(b), clean(r)))
+        return { ...l, text: mergeText(b.text, l.text, r.text, conflict) };
+    }
     if (path === "issue.pages" || path.endsWith(".frames")) {
       const maps = [b, l, r].map((rows) => {
         const m = new Map(rows.map((row) => [row.id, row]));
