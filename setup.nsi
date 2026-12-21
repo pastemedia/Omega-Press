@@ -1,6 +1,6 @@
 Unicode True
 Name "Folio Press Pro"
-OutFile "pro/FolioPress-Pro-4.0-x64.exe"
+OutFile "pro/FolioPress-Pro-5.0-x64.exe"
 Icon "icon.ico"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\Folio Press Pro"
@@ -21,7 +21,7 @@ Section
  CreateShortcut "$DESKTOP\Folio Press Pro.lnk" "$INSTDIR\FolioPress.exe"
  CreateShortcut "$SMPROGRAMS\Folio Press Pro.lnk" "$INSTDIR\FolioPress.exe"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FolioPressPro" "DisplayName" "Folio Press Pro"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FolioPressPro" "DisplayVersion" "4.0.0"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FolioPressPro" "DisplayVersion" "5.0.0"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FolioPressPro" "DisplayIcon" "$INSTDIR\FolioPress.exe"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FolioPressPro" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd

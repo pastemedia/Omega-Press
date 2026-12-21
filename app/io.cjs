@@ -50,6 +50,18 @@ async function updates(current, download, choose) {
       manifest.slice(0, 64)
   )
     throw Error("Checksum mismatch. Download discarded.");
+  if (download === "stage") {
+    if (fs.existsSync(file)) {
+      if (
+        crypto
+          .createHash("sha256")
+          .update(fs.readFileSync(file))
+          .digest("hex") !== manifest.slice(0, 64)
+      )
+        throw Error("Existing file differs from release");
+    } else fs.writeFileSync(file, data, { flag: "wx" });
+    return "Verified installer in Downloads. Close Folio before installing.";
+  }
   fs.writeFileSync(file, data);
   return "Verified installer saved. Close Folio before installing.";
 }
@@ -148,7 +160,13 @@ function register({ app, ipcMain, dialog }, win) {
     if (file) return require("./press.cjs").inspect(fs.readFileSync(file));
   });
   ipcMain.handle("updateApp", (_, download) =>
-    updates(app.getVersion(), download, choose),
+    updates(
+      app.getVersion(),
+      download,
+      download === "stage"
+        ? (name) => path.join(app.getPath("downloads"), name)
+        : choose,
+    ),
   );
   ipcMain.handle("importPage", async (_, mode, page, language) => {
     const file = await pick(

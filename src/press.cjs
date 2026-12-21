@@ -47,6 +47,21 @@ async function black(bytes, inks = {}) {
       throw Error(
         "Direct CMYK requires a four-channel Adobe JPEG. Disable Keep CMYK JPEG channels for RGB files.",
       );
+    if (entry.gain) {
+      if (
+        !Array.isArray(entry.gain) ||
+        entry.gain.length !== 4 ||
+        entry.gain.some((n) => !Number.isFinite(n) || n < 0 || n > 100)
+      )
+        throw Error("Invalid CMYK ink scale");
+      // Adobe CMYK JPEGs use inverted samples. Keep the compressed stream intact.
+      pdf.context
+        .lookup(jpg.ref)
+        .dict.set(
+          PDFName.of("Decode"),
+          pdf.context.obj(entry.gain.flatMap((n) => [n / 100, 0])),
+        );
+    }
     photos.set(key, jpg);
   }
   for (const page of pdf.getPages()) {
@@ -196,7 +211,9 @@ async function black(bytes, inks = {}) {
   return pdf.save({ useObjectStreams: false });
 }
 async function press(bytes, icc, preview, options = {}) {
-  const x4 = options.x4 === true;
+  const x4 = options.x4 === true,
+    x1 = options.x1 === true;
+  const standard = x4 ? "PDF/X-4" : x1 ? "PDF/X-1a:2001" : "PDF/X-3:2002";
   const exe = ghostscript(),
     cwd = fs.mkdtempSync(path.join(os.tmpdir(), "folio-"));
   const file = (s) => path.join(cwd, s);
@@ -227,7 +244,7 @@ async function press(bytes, icc, preview, options = {}) {
     fs.writeFileSync(
       file("intent.ps"),
       `%!
- [ /GTS_PDFXVersion (${x4 ? "PDF/X-4" : "PDF/X-3:2002"}) /Title (Folio Press Pro) /Trapped /False /DOCINFO pdfmark
+ [ /GTS_PDFXVersion (${standard}) /Title (Folio Press Pro) /Trapped /False /DOCINFO pdfmark
  [/_objdef {profile} /type /stream /OBJ pdfmark
  [{profile} << /N 4 >> /PUT pdfmark
  [{profile} (press.icc) (r) file /PUT pdfmark
@@ -241,7 +258,7 @@ async function press(bytes, icc, preview, options = {}) {
         ? ["--permit-file-read=input.icc", "-sDefaultRGBProfile=input.icc"]
         : []),
       "-sDEVICE=pdfwrite",
-      x4 ? "-dPDFX=4" : "-dPDFX=3",
+      x4 ? "-dPDFX=4" : x1 ? "-dPDFX=1" : "-dPDFX=3",
       x4 ? "-dCompatibilityLevel=1.6" : "-dCompatibilityLevel=1.3",
       "-sColorConversionStrategy=CMYK",
       "-sOutputICCProfile=press.icc",
@@ -257,20 +274,89 @@ async function press(bytes, icc, preview, options = {}) {
       "intent.ps",
       "issue.pdf",
     ]);
-    if (x4) {
+    if (x4 || x1) {
       const result = await PDFDocument.load(fs.readFileSync(file("out.pdf")), {
         updateMetadata: false,
       });
       const info = result.context.lookup(result.context.trailerInfo.Info);
       if (
         info?.lookup(PDFName.of("GTS_PDFXVersion"))?.decodeText() !==
-          "PDF/X-4" ||
+          standard ||
         !result.catalog.has(PDFName.of("OutputIntents")) ||
-        !result.catalog.has(PDFName.of("Metadata"))
+        (x4 && !result.catalog.has(PDFName.of("Metadata")))
       )
         throw Error(
-          "Ghostscript did not produce PDF/X-4 with XMP and output intent. Update Ghostscript 10.",
+          "Missing PDF/X metadata or intent for " +
+            standard +
+            ". Update Ghostscript 10.",
         );
+    }
+    if (options.destination) {
+      const dpi = [300, 600, 1200, 2400].includes(options.dpi)
+        ? options.dpi
+        : 600;
+      const trap = [1, 2, 3, 4].includes(options.trap) ? options.trap : 0;
+      const device = options.composite ? "tiff32nc" : "tiffsep1";
+      const folder = fs.mkdtempSync(
+        path.resolve(options.destination, "Folio-"),
+      );
+      const target = path.join(folder, "sheet-%03d.tif");
+      await gs([
+        "-sDEVICE=" + device,
+        "-r" + dpi,
+        "-dMaxBitmap=64000000",
+        ...(options.composite
+          ? ["-sCompression=lzw"]
+          : ["-dTrapWidth=" + trap, "-dTrapHeight=" + trap]),
+        "-sOutputFile=" + target,
+        "out.pdf",
+      ]);
+      const files = fs.readdirSync(folder).filter((f) => f.endsWith(".tif"));
+      const count = (
+        await PDFDocument.load(fs.readFileSync(file("out.pdf")))
+      ).getPageCount();
+      if (
+        options.composite
+          ? files.length !== count
+          : ["Cyan", "Magenta", "Yellow", "Black"].some(
+              (ink) =>
+                files.filter((f) => f.endsWith("(" + ink + ").tif")).length !==
+                count,
+            )
+      )
+        throw Error("Incomplete raster set. Discard " + folder);
+      fs.writeFileSync(
+        path.join(folder, "manifest.json"),
+        JSON.stringify(
+          {
+            device,
+            dpi,
+            trap: options.composite ? 0 : trap,
+            condition,
+            count,
+            files,
+          },
+          null,
+          2,
+        ),
+      );
+      return folder;
+    }
+    if (options.social) {
+      await gs([
+        "-sDEVICE=png16m",
+        "-dFIXEDMEDIA",
+        "-dPDFFitPage",
+        "-dFirstPage=1",
+        "-dLastPage=1",
+        "-g1080x1350",
+        "-r96",
+        "-dTextAlphaBits=4",
+        "-dGraphicsAlphaBits=4",
+        "-sOutputFile=social.png",
+        "out.pdf",
+      ]);
+      return fs.readFileSync(file("social.png"));
     }
     if (preview && options.soft) {
       const intent = [0, 1, 2, 3].includes(options.intent) ? options.intent : 1;

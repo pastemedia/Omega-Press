@@ -267,14 +267,33 @@ app.whenReady().then(() => {
   });
   ipcMain.handle("pdf", async (_, name, mode, options = {}) => {
     const preview = mode === "plates" || mode === "soft";
-    if (mode !== "rgb" && mode !== "press" && mode !== "x4" && !preview)
+    const raster = ["ctp", "tiff"].includes(mode),
+      social = mode === "social";
+    delete options.destination;
+    if (raster) {
+      const pick = await dialog.showOpenDialog(win, {
+        title: "Create a new raster folder",
+        properties: ["openDirectory"],
+      });
+      if (!pick.filePaths[0]) return false;
+      options.destination = pick.filePaths[0];
+    }
+    if (
+      !["rgb", "press", "x4", "x1"].includes(mode) &&
+      !preview &&
+      !raster &&
+      !social
+    )
       throw Error("Unknown print mode");
-    const { filePath } = preview
-      ? { filePath: true }
-      : await dialog.showSaveDialog(win, {
-          defaultPath: name + ".pdf",
-          filters: [{ name: "Adobe PDF", extensions: ["pdf"] }],
-        });
+    const { filePath } =
+      preview || raster
+        ? { filePath: true }
+        : await dialog.showSaveDialog(win, {
+            defaultPath: name + (social ? ".png" : ".pdf"),
+            filters: social
+              ? [{ name: "Social proof", extensions: ["png"] }]
+              : [{ name: "Adobe PDF", extensions: ["pdf"] }],
+          });
     if (!filePath) return false;
     const bytes = await win.webContents.printToPDF({
       printBackground: true,
@@ -289,9 +308,12 @@ app.whenReady().then(() => {
             ...options,
             rgbProfile,
             soft: mode === "soft",
+            social,
+            composite: mode === "tiff",
+            x1: mode === "x1",
             x4: mode === "x4",
           });
-    if (preview) return output;
+    if (preview || raster) return output;
     fs.writeFileSync(filePath, output);
     return true;
   });

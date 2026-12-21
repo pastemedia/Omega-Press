@@ -101,6 +101,31 @@ function fit(
     Math.max(value.lastIndexOf(" ", lo - 1), value.lastIndexOf("\n", lo - 1)) +
     1;
   if (cut && cut <= lo) {
+    if (root.avoidSingles && !root.marks?.length && value[cut - 1] !== "\n") {
+      const start = value.lastIndexOf("\n", cut - 1) + 1;
+      const measure = (s: string) => {
+        probe.textContent = composeRun(s, root, d);
+        return probe.getBoundingClientRect().height;
+      };
+      const line = measure("M") * 1.1;
+      if (start > 0 && measure(value.slice(start, cut)) <= line) return start;
+      const end = value.indexOf("\n", cut);
+      if (
+        measure(value.slice(cut, end < 0 ? undefined : end).slice(0, 600)) <=
+        line
+      ) {
+        let prev = cut;
+        for (let i = 0; i < 80; i++) {
+          prev = value.lastIndexOf(" ", prev - 2) + 1;
+          if (prev <= start) break;
+          if (
+            measure(value.slice(prev, end < 0 ? undefined : end)) > line &&
+            measure(value.slice(start, prev)) > line
+          )
+            return prev;
+        }
+      }
+    }
     if (!lang(root) || !orphan.test(value.slice(cut))) return cut;
     const prior = value.lastIndexOf(" ", cut - 2) + 1;
     if (prior > 0) return prior;
@@ -217,6 +242,69 @@ export function compose(d: Issue) {
               b = t + a.h + 2 * pad;
             if (l >= width - 0.1 || r <= 0.1 || t >= bottom || b <= topInset)
               return [];
+            if (a.wrapMode === "contour" && !a.rotation && a.imageFx) {
+              const fx = a.imageFx;
+              const pts = fx.points
+                .trim()
+                .split(/\s+/)
+                .map((p) => p.split(",").map(Number));
+              const poly =
+                fx.mask === "Polygon" &&
+                pts.length >= 3 &&
+                pts.length <= 128 &&
+                pts.every(
+                  (p) => p.length === 2 && p.every((n) => n >= 0 && n <= 100),
+                );
+              if (poly || fx.mask === "Ellipse") {
+                const bands = [],
+                  step = Math.max(
+                    24,
+                    Math.ceil((f.size * f.leading * 4) / 3) * 2,
+                  );
+                for (
+                  let y = Math.max(t, topInset);
+                  y < Math.min(bottom, b);
+                  y += step
+                ) {
+                  const end = Math.min(y + step, b, bottom),
+                    lo = Math.max(0, (y - t - 2 * pad) / a.h),
+                    hi = Math.min(1, (end - t) / a.h);
+                  let xs: number[] = [];
+                  if (poly) {
+                    pts.forEach(([x1, y1], i) => {
+                      const [x2, y2] = pts[(i + 1) % pts.length];
+                      if (y1 >= lo * 100 && y1 <= hi * 100) xs.push(x1 / 100);
+                      for (const v of [lo * 100, hi * 100])
+                        if (
+                          y1 !== y2 &&
+                          v >= Math.min(y1, y2) &&
+                          v <= Math.max(y1, y2)
+                        )
+                          xs.push(
+                            (x1 + ((x2 - x1) * (v - y1)) / (y2 - y1)) / 100,
+                          );
+                    });
+                  } else {
+                    const rad = Math.sqrt(
+                      Math.max(
+                        0,
+                        0.25 - (Math.min(hi, Math.max(lo, 0.5)) - 0.5) ** 2,
+                      ),
+                    );
+                    xs = [0.5 - rad, 0.5 + rad];
+                  }
+                  if (xs.length)
+                    bands.push({
+                      l: l + Math.min(...xs) * a.w,
+                      r: l + Math.max(...xs) * a.w + 2 * pad,
+                      t: y,
+                      b: end,
+                      mode: "largest",
+                    });
+                }
+                return bands;
+              }
+            }
             return [
               {
                 l,
@@ -270,12 +358,16 @@ export function compose(d: Issue) {
             if (top >= end) continue;
             if (!value) break;
             const offset = root.text.length - value.length;
-            const n = fit(value, w, end - top, offset, root, d);
+            const hang =
+              f.optical && /^[“‘«"']/u.test(value)
+                ? Math.min(f.size * 0.42, inset || d.gap / 2)
+                : 0;
+            const n = fit(value, w + hang, end - top, offset, root, d);
             if (n)
               out.push({
-                left: left + inset,
+                left: left + inset - hang,
                 top,
-                width: w,
+                width: w + hang,
                 height: end - top,
                 value: value.slice(0, n),
                 offset,

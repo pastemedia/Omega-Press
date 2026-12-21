@@ -176,6 +176,7 @@ import {
 } from "./studio";
 import { ObjectTools, GridRows, Cells, clipping, ProofCopy } from "./workbench";
 import { composeRun } from "./language";
+import { Desk } from "./desk";
 function App() {
   const [spread, Spread] = state(false),
     [extra, Extra] = state<string[]>([]),
@@ -199,9 +200,9 @@ function App() {
   useEffect(() => {
     if (localStorage.checkUpdates === "yes")
       api
-        .updateApp(false)
+        .updateApp(localStorage.stageUpdates === "yes" ? "stage" : false)
         .then((s: string) => {
-          if (s.startsWith("Version")) alert(s);
+          if (s?.startsWith("Version") || s?.startsWith("Verified")) alert(s);
         })
         .catch(() => {});
   }, []);
@@ -332,6 +333,13 @@ function App() {
           }
         } catch (e) {
           if (!cancelled) {
+            if (
+              team &&
+              /fetch failed|timeout|network|aborted/i.test(String(e))
+            ) {
+              U("Offline · saved edits will retry automatically");
+              return;
+            }
             Live(false);
             StorySync(false);
             if (team) {
@@ -346,7 +354,7 @@ function App() {
           running = false;
         }
       },
-      streaming ? 850 : 1600,
+      streaming ? 850 : team ? 1100 : 1600,
     );
     return () => {
       cancelled = true;
@@ -402,6 +410,7 @@ function App() {
       .join(",");
     inkMap[key] = {
       image: doc.assets[a.photo],
+      gain: a.gain,
       fit: a.fit,
       px: a.px,
       py: a.py,
@@ -417,6 +426,16 @@ function App() {
   const warnings = [...layout.warnings];
   for (const [page, q] of doc.pages.entries())
     for (const a of q.frames) {
+      if (
+        [a.processFill, a.processInk].some(
+          (v) => v && v.reduce((x, y) => x + y, 0) > (doc.inkLimit ?? 240),
+        )
+      )
+        warnings.push({
+          page,
+          id: a.id,
+          msg: "Process colour exceeds ink limit",
+        });
       if (
         a.x < -0.01 ||
         a.y < -0.01 ||
@@ -516,6 +535,22 @@ function App() {
     select(index + offset);
   }
   function change(d: Issue, record = true) {
+    if (
+      doc.pages.some(
+        (old, i) =>
+          old.sealed &&
+          old !== d.pages[i] &&
+          JSON.stringify(old) !== JSON.stringify(d.pages[i]) &&
+          !(
+            d.pages[i]?.sealed === false &&
+            JSON.stringify({ ...old, sealed: false, stage: "Draft" }) ===
+              JSON.stringify(d.pages[i])
+          ),
+      )
+    ) {
+      alert("Unlock the approved page in Production desk before editing.");
+      return;
+    }
     if (record) {
       undo.current.push(doc);
       if (undo.current.length > 45) undo.current.shift();
@@ -609,6 +644,15 @@ function App() {
     )
       throw Error("Invalid project");
     if (
+      (d.queue !== undefined &&
+        (!Array.isArray(d.queue) ||
+          d.queue.some(
+            (s) =>
+              !s ||
+              ![s.id, s.title, s.body, s.author, s.state].every(
+                (x) => typeof x === "string",
+              ),
+          ))) ||
       ![d.title, d.edition, d.date].every((v) => typeof v === "string") ||
       !Number.isInteger(d.columns) ||
       d.columns < 1 ||
@@ -708,13 +752,13 @@ function App() {
       )
     )
       return alert("Set a process fill for every spot or overprint object.");
-    const isPreview = ["plates", "soft"].includes(output);
+    const isPreview = ["plates", "soft", "social"].includes(output);
     const subset = single ? [index] : rangePages;
     if (
       !isPreview &&
       blocked(subset.length ? subset : doc.pages.map((_, i) => i))
     )
-      return;
+      return alert("Resolve preflight warnings before export.");
     let after = "";
     printingSet(!isPreview && !!pressOptions.bleed);
     setPressView(output !== "rgb");
@@ -736,10 +780,18 @@ function App() {
             : rangePages.length
               ? "-selection"
               : "") +
-          (output === "press" ? "-CMYK" : output === "x4" ? "-X4" : ""),
+          (output === "press"
+            ? "-CMYK"
+            : output === "x4"
+              ? "-X4"
+              : output === "x1"
+                ? "-X1a"
+                : ""),
         output,
         {
           ...(isPreview ? {} : pressOptions),
+          dpi: doc.rasterDpi,
+          trap: doc.trap,
           bpc: doc.bpc,
           width: W * 0.75,
           height: H * 0.75,
@@ -753,7 +805,14 @@ function App() {
       } else if (output === "plates") {
         setPlates(result.map(plateUrl));
         after = "Plate preview";
-      } else if (result) U("PDF exported");
+      } else if (result)
+        U(
+          typeof result === "string"
+            ? "Sheets saved · " + result
+            : output === "social"
+              ? "PNG saved"
+              : "PDF exported",
+        );
     } catch (e) {
       alert(String(e));
     } finally {
@@ -923,6 +982,7 @@ function App() {
           py: 50,
           label: file.name,
           directCMYK: false,
+          gain: undefined,
         };
       if (target.current)
         update(
@@ -954,7 +1014,7 @@ function App() {
     }
     if (!handle) Extra([]);
     S(a.id);
-    if (a.locked) return;
+    if (a.locked || p.sealed) return;
     dragging.current = true;
     const sx = e.clientX,
       sy = e.clientY,
@@ -1216,6 +1276,8 @@ function App() {
                 className="clip"
                 style={{
                   clipPath: clipping(a),
+                  overflow:
+                    a.optical && a.kind === "Text" ? "visible" : undefined,
                   visibility: editing && inline === a.id ? "hidden" : undefined,
                 }}
               >
@@ -1474,7 +1536,7 @@ function App() {
       <main className={focus ? "focus" : ""}>
         <nav>
           <div className="brand">
-            <Newspaper size={23} /> Folio Press <em>PRO 4.0</em>
+            <Newspaper size={23} /> Folio Press <em>PRO 5.0</em>
           </div>
           <Btn
             icon={FilePlus2}
@@ -1556,6 +1618,7 @@ function App() {
           </button>
           <button onClick={() => switchIssue(id())}>＋ New tab</button>
           <span className="grow" />
+          <button onClick={() => M("Production desk")}>Production desk</button>
           <button onClick={() => M("Versions")}>Versions</button>
           <button
             data-active={spread}
@@ -2238,6 +2301,30 @@ function App() {
                             />
                             Keep CMYK JPEG channels
                           </label>
+                          {f.directCMYK && (
+                            <>
+                              <b>Output ink scale · check Soft proof</b>
+                              {["Cyan", "Magenta", "Yellow", "Black"].map(
+                                (label, i) => (
+                                  <Field
+                                    key={label}
+                                    label={label}
+                                    unit="%"
+                                    min={0}
+                                    max={100}
+                                    value={f.gain?.[i] ?? 100}
+                                    set={(v: number) => {
+                                      const gain = [
+                                        ...(f.gain || [100, 100, 100, 100]),
+                                      ];
+                                      gain[i] = v;
+                                      patch({ gain });
+                                    }}
+                                  />
+                                ),
+                              )}
+                            </>
+                          )}
                           <small>
                             For pre-separated Adobe CMYK JPEGs prepared for this
                             press. Bake rotation into pixels first. Other JPEG
@@ -2260,6 +2347,7 @@ function App() {
                                       ...a,
                                       photo: key,
                                       directCMYK: false,
+                                      gain: undefined,
                                       iw: a.iw || data.iw,
                                       ih: a.ih || data.ih,
                                     }
@@ -2357,6 +2445,7 @@ function App() {
                           >
                             <option value="none">None</option>
                             <option value="jump">Jump over object</option>
+                            <option value="contour">Photo contour</option>
                             <option value="largest">Use wider side</option>
                             <option value="left">Left side</option>
                             <option value="right">Right side</option>
@@ -2461,6 +2550,24 @@ function App() {
               </small>
               <img className="proof4" src={proof} />
             </>
+          )}
+          {modal === "Production desk" && (
+            <Desk
+              {...{
+                doc,
+                index,
+                change,
+                select,
+                api,
+                warnings,
+                profile,
+                exportPDF,
+                f,
+                patch,
+                team,
+              }}
+              restore={(d: Issue) => switchIssue(id(), false, d)}
+            />
           )}
           <Studio
             restore={(d: Issue) => switchIssue(id(), false, d)}
@@ -2849,6 +2956,9 @@ function App() {
                       value={mode}
                       onChange={(e) => setMode(e.target.value)}
                     >
+                      <option value="x1">
+                        Press PDF · CMYK · PDF/X-1a:2001
+                      </option>
                       <option value="x4">Press PDF · CMYK · PDF/X-4</option>
                       <option value="rgb">Standard PDF · RGB</option>
                       <option value="press">
@@ -2942,7 +3052,7 @@ function App() {
                       single trimmed page.
                     </small>
                   </div>
-                  {(mode === "press" || mode === "x4") && (
+                  {(mode === "press" || mode === "x4" || mode === "x1") && (
                     <div className="probox">
                       <strong>Output · {profile}</strong>
                       <div className="row">

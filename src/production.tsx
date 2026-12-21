@@ -264,6 +264,7 @@ export function placeAd(
   const pages = doc.pages.slice();
   for (let i = start; i <= doc.pages.length; i++) {
     const p = pages[i] || { id: id(), label: "Advertising", frames: [] };
+    if (p.sealed) continue;
     const ys = [H - m - height, ...p.frames.map((a) => a.y - height - g)].sort(
       (a, b) => b - a,
     );

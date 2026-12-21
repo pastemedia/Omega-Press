@@ -247,8 +247,9 @@ export function Exchange({
       {tab === "Updates" && (
         <>
           <p>
-            Check the official Omega-Press releases on GitHub. Downloads require
-            confirmation. Install the verified EXE manually after closing Folio.
+            Check the official Omega-Press releases on GitHub. Choose manual or
+            automatic downloads. Install the verified EXE manually after closing
+            Folio.
           </p>
           <button onClick={() => run(() => api.updateApp(false))}>
             Check for updates
@@ -265,6 +266,16 @@ export function Exchange({
               }
             />
             Check automatically on startup
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              defaultChecked={localStorage.stageUpdates === "yes"}
+              onChange={(e) =>
+                (localStorage.stageUpdates = e.target.checked ? "yes" : "no")
+              }
+            />
+            Save verified updates to Downloads during startup checks
           </label>
         </>
       )}

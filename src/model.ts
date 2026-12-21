@@ -52,6 +52,8 @@ export type Format = Partial<Style> & {
   underline?: boolean;
 };
 export type Frame = Style & {
+  optical?: boolean;
+  avoidSingles?: boolean;
   group?: string;
   rotation?: number;
   composeMode?: "pretty" | "auto";
@@ -75,6 +77,7 @@ export type Frame = Style & {
     align: string[];
     merges: Record<string, number>;
   };
+  gain?: number[];
   directCMYK?: boolean;
   balanceColumns?: boolean;
   wordSpace?: number;
@@ -119,6 +122,7 @@ export type Frame = Style & {
 export type Page = {
   master?: string;
   owner?: string;
+  sealed?: boolean;
   stage?: string;
   note?: string;
   id: string;
@@ -137,6 +141,15 @@ export type Booking = {
   frame?: string;
 };
 export type Issue = {
+  rasterDpi?: number;
+  trap?: number;
+  queue?: {
+    id: string;
+    title: string;
+    body: string;
+    state: string;
+    author: string;
+  }[];
   dictionary?: string;
   rules?: string;
   bpc?: boolean;

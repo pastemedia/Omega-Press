@@ -964,3 +964,40 @@ tr:first-child {
 .objects4 label {
   min-width: 0;
 }
+.modal:has(.desk5) {
+  width: min(690px, 92vw);
+}
+.desk5 {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.desk5 nav,
+.desk5 > div {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.desk5 input:not([type="checkbox"]),
+.desk5 label {
+  flex: 1;
+  min-width: 0;
+}
+.desk5 textarea {
+  height: 19vh;
+}
+.desk5 small,
+.desk5 p {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.desk5 p {
+  max-height: 175px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.desk5 summary {
+  cursor: pointer;
+  color: #155965;
+}

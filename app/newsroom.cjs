@@ -4,6 +4,7 @@ const https = require("node:https"),
   crypto = require("node:crypto");
 const { merge, equal } = require("./shared.cjs");
 const digest = (data) => crypto.createHash("sha256").update(data).digest("hex");
+const { roles, allowed } = require("./access.cjs");
 const limit = 256 * 1024 * 1024;
 function valid(d) {
   if (
@@ -12,8 +13,10 @@ function valid(d) {
     !d.assets ||
     !d.styles ||
     !Array.isArray(d.pages) ||
+    new Set(d.pages.map((p) => p.id)).size !== d.pages.length ||
     d.pages.some(
       (q) =>
+        !q.id ||
         !Array.isArray(q.frames) ||
         q.frames.some(
           (f) =>
@@ -25,19 +28,26 @@ function valid(d) {
   )
     throw Error("Invalid issue");
 }
-function serve({ cert, key, file, users }) {
+function serve({ cert, key, file, users, database }) {
   valid(JSON.parse(fs.readFileSync(file, "utf8")));
   if (
     !users.length ||
     users.some(
       (u) =>
         !u.name ||
-        !["editor", "reader"].includes(u.role) ||
+        !roles.includes(u.role) ||
         !/^[a-f0-9]{64}$/.test(u.tokenHash),
     )
   )
-    throw Error("Configure named editors and readers with token hashes");
-  return https.createServer(
+    throw Error("Configure newsroom users with token hashes");
+  const store = database
+    ? require("./ledger.cjs").ledger(
+        database,
+        JSON.parse(fs.readFileSync(file)),
+      )
+    : null;
+  const read = () => (store ? store.read() : fs.readFileSync(file));
+  const server = https.createServer(
     {
       cert: fs.readFileSync(cert),
       key: fs.readFileSync(key),
@@ -64,7 +74,7 @@ function serve({ cert, key, file, users }) {
         if (!user) return send(401);
         if (req.url !== "/issue") return send(404);
         if (req.method === "GET") {
-          const data = fs.readFileSync(file),
+          const data = read(),
             rev = digest(data);
           res.setHeader("ETag", '"' + rev + '"');
           res.setHeader("X-Folio-Role", user.role);
@@ -72,7 +82,7 @@ function serve({ cert, key, file, users }) {
             ? send(304)
             : send(200, data);
         }
-        if (req.method !== "PUT" || user.role !== "editor") return send(403);
+        if (req.method !== "PUT" || user.role === "reader") return send(403);
         let size = 0;
         const chunks = [];
         for await (const chunk of req) {
@@ -81,16 +91,32 @@ function serve({ cert, key, file, users }) {
           chunks.push(chunk);
         }
         const data = Buffer.concat(chunks);
-        valid(JSON.parse(data));
-        // Atomic compare and swap for this server process. Use one server per dedicated file.
+        const next = JSON.parse(data);
         if (
-          req.headers["if-match"] !==
-          '"' + digest(fs.readFileSync(file)) + '"'
+          next.queue !== undefined &&
+          (!Array.isArray(next.queue) ||
+            next.queue.some(
+              (s) =>
+                !s ||
+                ![s.id, s.author, s.body, s.title].every(
+                  (x) => typeof x === "string",
+                ) ||
+                !["Review", "Approved", "Placed"].includes(s.state),
+            ))
         )
+          return send(400);
+        valid(next);
+        const current = read();
+        // Atomic compare and swap for this server process. Use one server per dedicated file.
+        if (req.headers["if-match"] !== '"' + digest(current) + '"')
           return send(412);
-        fs.writeFileSync(file + ".tmp", data, { mode: 0o600 });
-        fs.copyFileSync(file, file + ".bak");
-        fs.renameSync(file + ".tmp", file);
+        if (!allowed(user.role, JSON.parse(current), next)) return send(403);
+        if (store) store.save(next, user.name);
+        else {
+          fs.writeFileSync(file + ".tmp", data, { mode: 0o600 });
+          fs.copyFileSync(file, file + ".bak");
+          fs.renameSync(file + ".tmp", file);
+        }
         console.log(new Date().toISOString(), user.name, "saved");
         return send(204);
       } catch {
@@ -98,6 +124,8 @@ function serve({ cert, key, file, users }) {
       }
     },
   );
+  server.on("close", () => store?.close());
+  return server;
 }
 function client(address, token) {
   const url = new URL(address);
@@ -119,6 +147,8 @@ function client(address, token) {
       redirect: "error",
       signal: AbortSignal.timeout(30000),
     });
+    if (response.status === 403)
+      throw Error("Role or page lock prevents saving. Ask a chief to review.");
     if (!response.ok && ![304, 412].includes(response.status))
       throw Error("Newsroom request failed (" + response.status + ")");
     return response;
@@ -130,7 +160,7 @@ function client(address, token) {
       etag = r.headers.get("ETag");
       snapshot = await r.json();
       valid(snapshot);
-      if (!etag || !["editor", "reader"].includes(role))
+      if (!etag || !roles.includes(role))
         throw Error("Invalid newsroom response");
       return { doc: snapshot, role };
     },
@@ -142,7 +172,7 @@ function client(address, token) {
       const merged = merge(snapshot, local, remote);
       let hash = r.headers.get("ETag") || etag;
       if (!equal(merged, remote)) {
-        if (role !== "editor")
+        if (role === "reader")
           throw Error("Read-only newsroom. Save edits to a local copy.");
         const bytes = JSON.stringify(merged);
         const write = await request(

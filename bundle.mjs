@@ -16,8 +16,8 @@ for (const g of R.Resource.IconGroupEntry.fromEntries(res.entries))
     icons,
   );
 for (const vi of R.Resource.VersionInfo.fromEntries(res.entries)) {
-  vi.setFileVersion(4, 0, 0, 0, 1033);
-  vi.setProductVersion(4, 0, 0, 0, 1033);
+  vi.setFileVersion(5, 0, 0, 0, 1033);
+  vi.setProductVersion(5, 0, 0, 0, 1033);
   vi.setStringValues(
     { lang: 1033, codepage: 1200 },
     {
