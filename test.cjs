@@ -4,21 +4,21 @@ const { _electron } = require("playwright-core"),
   fs = require("fs");
 (async () => {
   const app = await _electron.launch({
-    executablePath: path.resolve("build/linux/electron"),
-    args: [
+    executablePath: process.env.FOLIO_BINARY || path.resolve("build/linux/electron"),
+    args: process.env.FOLIO_BINARY ? ["--user-data-dir="+path.resolve("build/win-profile"),"--disable-gpu"] : [
       "--no-sandbox",
       "--disable-gpu",
       "--ozone-platform=headless",
       "--user-data-dir=" + path.resolve("build/pro-test"),
       path.resolve("app"),
     ],
-    timeout: 12000,
+    timeout: 30000,
   });
   try {
     const w = await app.firstWindow(),
       errors = [];
     w.on("pageerror", (e) => errors.push(e.message));
-    w.setDefaultTimeout(3500);
+    w.setDefaultTimeout(15000);
     const btn = (name) =>
       w.getByRole("button", { name, exact: true }).first().click();
     const file = async (name) =>
@@ -31,9 +31,11 @@ const { _electron } = require("playwright-core"),
       await file(name);
       await btn("Export PDF");
       await btn(choice);
-      await w.locator(".veil").waitFor({ state: "hidden", timeout: 12000 });
+      await w.locator(".veil").waitFor({ state: "hidden", timeout: 30000 });
       assert(fs.statSync(name).size > 10000);
     };
+    await w.locator(".main").waitFor();
+    await w.evaluate(()=>document.fonts.ready.then(()=>true));
     await w.waitForTimeout(900);
     await w.screenshot({ path: "build/screen.png" });
     console.log(

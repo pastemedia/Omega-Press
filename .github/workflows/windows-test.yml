@@ -1,0 +1,66 @@
+name: Test published Windows installer
+on:
+  push:
+    branches: [verify/windows-v2.0.0]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify release and install silently
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.0.0 -p '*.exe' -D build
+          $installer = Get-Item build/FolioPress-Pro-2.0-x64.exe
+          if ((Get-FileHash $installer.FullName).Hash -ne '3febffebee37eaaeac1cde7028ddedb45c7033960aa9e24c0267fbc3212acf26') { throw 'Wrong release binary' }
+          $result = Start-Process $installer.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw 'Installer failed' }
+          $exe = "$env:LOCALAPPDATA\Programs\Folio Press Pro\FolioPress.exe"
+          (Get-Item $exe).VersionInfo | Format-List ProductName,ProductVersion
+          $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FolioPressPro'
+          if ($entry.DisplayVersion -ne '2.0.0') { throw 'Incorrect app version' }
+          "FOLIO_BINARY=$exe" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory pro
+      - name: Install test dependencies
+        run: npm ci --ignore-scripts
+      - name: Launch installed application and exercise the editor
+        run: node test.cjs
+      - name: Install Ghostscript 10 for press tests
+        if: always() && env.FOLIO_BINARY != ''
+        run: |
+          if (!(Test-Path 'C:\Program Files\gs\gs10.*\bin\gswin64c.exe')) {
+            choco install ghostscript.app -y --no-progress
+          }
+          Get-ChildItem 'C:\Program Files\gs\gs10.*\bin\gswin64c.exe'
+      - name: Export PDF/X, preview plates and exercise newsroom controls
+        if: always() && env.FOLIO_BINARY != ''
+        run: node pro-test.cjs
+      - name: Check sizes and page counts
+        if: always() && env.FOLIO_BINARY != ''
+        run: |
+          node -e "const fs=require('fs'),assert=require('assert'),{PDFDocument}=require('pdf-lib');(async()=>{for(const [name,n] of [['pro/Sample.pdf',2],['build/Proof.pdf',1],['pro/Press-proof.pdf',2]]){const pdf=await PDFDocument.load(fs.readFileSync(name));assert.equal(pdf.getPageCount(),n);for(const page of pdf.getPages()){assert.equal(page.getWidth(),1080);assert.equal(page.getHeight(),1440)}console.log(name,n,'pages 15x20 inches')}})()"
+      - name: Uninstall and verify cleanup
+        if: always() && env.FOLIO_BINARY != ''
+        run: |
+          $uninstaller = Join-Path (Split-Path $env:FOLIO_BINARY) 'Uninstall.exe'
+          Start-Process $uninstaller -ArgumentList '/S' -Wait
+          Start-Sleep -Seconds 3
+          if ((Test-Path $env:FOLIO_BINARY) -or (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FolioPressPro')) { throw 'Uninstall incomplete' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Windows-proofs
+          path: |
+            build/screen.png
+            build/black.png
+            build/Proof.pdf
+            pro/*.pdf
