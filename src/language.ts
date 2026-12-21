@@ -43,6 +43,39 @@ export function review(s: string, d: Issue) {
   const add = (i: number, word: string, reason: string, replace?: string) => {
     if (flags.length < 100) flags.push({ i, word, reason, replace });
   };
+  // Offer a unique one-grapheme correction from the newsroom dictionary.
+  const segmenter = new Intl.Segmenter("mni");
+  const split = (x: string) =>
+    Array.from(segmenter.segment(x), (v) => v.segment);
+  const known = new Map<string, string[]>();
+  const suggestions = new Map<string, string | undefined>();
+  function suggest(w: string) {
+    if (suggestions.has(w)) return suggestions.get(w);
+    if (w.length > 80 || suggestions.size >= 100) return;
+    const a = split(w);
+    let result: string | undefined;
+    for (const candidate of approved.keys()) {
+      if (Math.abs(candidate.length - w.length) > 5 || candidate.length > 80)
+        continue;
+      const b = known.get(candidate) ?? split(candidate);
+      known.set(candidate, b);
+      if (Math.abs(a.length - b.length) > 1) continue;
+      let i = 0;
+      while (i < Math.min(a.length, b.length) && a[i] === b[i]) i++;
+      if (
+        a.slice(i + Number(a.length >= b.length)).join("") !==
+        b.slice(i + Number(b.length >= a.length)).join("")
+      )
+        continue;
+      if (result) {
+        result = undefined;
+        break;
+      }
+      result = candidate;
+    }
+    suggestions.set(w, result);
+    return result;
+  }
   for (const m of s.matchAll(words)) {
     const w = m[0],
       i = m.index!;
@@ -53,7 +86,7 @@ export function review(s: string, d: Issue) {
     if (w !== w.normalize("NFC"))
       add(i, w, "Unicode normalization", w.normalize("NFC"));
     if (approved.size && !approved.has(w))
-      add(i, w, "Outside house dictionary");
+      add(i, w, "Outside house dictionary", suggest(w));
   }
   for (const m of s.matchAll(/([\p{L}\p{M}]+)[ \t]+\1(?=[\s।꯫.,]|$)/gu))
     add(m.index!, m[0], "Repeated word", m[1]);

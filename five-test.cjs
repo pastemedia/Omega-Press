@@ -75,6 +75,9 @@ const { _electron } = require("playwright-core"),
     );
     await btn("Submit for review");
     await w.locator(".desk5 summary").click();
+    await btn("Revise story");
+    await label("Story title").fill("Imphal desk report");
+    await btn("Save revised story");
     await btn("Approve story");
     await btn("Paginate approved stories");
     await hide();

@@ -113,6 +113,7 @@ export function Desk({
     q = d.pages[index],
     queue = d.queue || [];
   const [tab, set] = useState("Stories"),
+    [editing, Edit] = useState(""),
     [title, T] = useState(""),
     [author, A] = useState(""),
     [body, B] = useState(""),
@@ -148,8 +149,9 @@ export function Desk({
       {tab === "Stories" && (
         <>
           <small>
-            Approve stories in reading order. Pagination appends a new page for
-            each lead and links extra pages automatically.
+            Submit before closing. Approve stories in reading order. Pagination
+            appends a new page for each lead and links extra pages
+            automatically.
           </small>
           <div>
             <input
@@ -175,17 +177,22 @@ export function Desk({
             disabled={!title.trim() || !body.trim()}
             onClick={() => {
               save({
-                queue: [
-                  ...queue,
-                  { title, body, author, state: "Review", id: id() },
-                ],
+                queue: editing
+                  ? queue.map((a) =>
+                      a.id === editing ? { ...a, title, body, author } : a,
+                    )
+                  : [
+                      ...queue,
+                      { title, body, author, state: "Review", id: id() },
+                    ],
               });
+              Edit("");
               T("");
               B("");
               A("");
             }}
           >
-            Submit for review
+            {editing ? "Save revised story" : "Submit for review"}
           </button>
           {queue.map((s, i) => (
             <details key={s.id}>
@@ -196,7 +203,7 @@ export function Desk({
               {s.state !== "Placed" && (
                 <div>
                   <button
-                    disabled={!chief}
+                    disabled={!chief || !!editing}
                     onClick={() =>
                       save({
                         queue: queue.map((a) =>
@@ -218,15 +225,21 @@ export function Desk({
                       : "Approve story"}
                   </button>
                   <button
-                    disabled={!!body || !!title || s.state === "Approved"}
+                    disabled={
+                      team === "reporter" ||
+                      !!editing ||
+                      !!body ||
+                      !!title ||
+                      s.state === "Approved"
+                    }
                     onClick={() => {
                       T(s.title);
                       A(s.author);
                       B(s.body);
-                      save({ queue: queue.filter((a) => a !== s) });
+                      Edit(s.id);
                     }}
                   >
-                    Move back to draft
+                    Revise story
                   </button>
                 </div>
               )}
@@ -234,7 +247,13 @@ export function Desk({
           ))}
           <button
             className="primary"
-            disabled={!chief || !queue.some((s) => s.state === "Approved")}
+            disabled={
+              !!editing ||
+              !!body ||
+              !!title ||
+              !chief ||
+              !queue.some((s) => s.state === "Approved")
+            }
             onClick={() =>
               run(() => {
                 const next = paginate(d);
