@@ -1,4 +1,4 @@
-# Folio Press 5.0 newsroom
+# Folio Press 6.0 newsroom
 
 The optional Node.js service coordinates one issue per process. The desktop editor works offline without this service. Shared-folder mode is also available. Use a dedicated server copy of the issue. Never share that file with desktop clients through a network drive at the same time.
 
@@ -39,7 +39,7 @@ If changes conflict, save a separate local copy, rejoin and reconcile the affect
 - An editor can also update issue settings and assets while there are no approved, sealed or printed pages.
 - A chief approves copy, paginates the queue and manages locked pages. The chief can edit shared settings even when a page is locked. Limit this role to trusted staff.
 
-The server checks changes on save. Some controls remain visible to roles whose writes are restricted. If permission is denied, save a local copy and contact the desk. Team mode polls roughly every second while idle. Transient connection failures retry while the issue stays open. Desktop recovery stores unsaved work locally. After a restart, reconcile recovered edits before joining again. This is not a persistent offline sync queue.
+The server checks changes on save. Some controls remain visible to roles whose writes are restricted. If permission is denied, save a local copy and contact the desk. Team mode polls roughly every second while idle. Transient connection failures retry while the issue stays open. Desktop recovery stores unsaved work locally. After a restart, reconcile recovered edits before joining again. Version 6 can also retain pending edits after a network error as described below.
 
 ## Optional SQLite revision history
 
@@ -54,3 +54,28 @@ node restore.cjs Thursday.sqlite 12 recovered.newspaper
 ```
 
 Choose an unused destination. Review the recovered issue locally and start a new edition with a fresh database. Retain the original for audit. The recovery tool expects ledger.cjs under app/.
+
+## Version 6 reporter portal and WebSocket notifications
+
+The optional Node 24 service lives in the server directory of the source archive. Install its locked dependencies and start from the project root.
+
+```sh
+npm ci --prefix server
+node server/index.cjs /private/path/newsroom.json
+```
+
+Use the existing file or SQLite configuration. For multiple editions use a root object with an `editions` array of configurations. Give each one a unique `editionKey`, port and issue file. Use a separate database for each SQLite edition. Do not expose file-sharing ports or test keys publicly.
+
+Reporters visit `https://your-host:8443/report`. Add a reporter user with `"role":"reporter","submitOnly":true` to prevent downloading the issue. Keep tokens private. The portal sends a headline and article to the review queue and records the configured reporter name. The desktop client still needs a user permitted to read the full issue. A submit-only account can observe change notifications but cannot fetch copy.
+
+The secured WebSocket endpoint at `/events` sends change notices. On a notice the editor requests the new revision using the same HTTPS permissions, conditional writes and merge checks. Polling remains active as a fallback. Edit dialogs and dragging may defer updates. Non-overlapping plain-story edits can merge. Concurrent queue edits, layout conflicts and overlapping text changes still need reconciliation. A WebSocket notice is not a presence indicator.
+
+If a network request fails with pending changes, the app stores the base and edited issue under the user's application data folder. Rejoining the same origin and token with the same first page offers a merge. Choosing the server copy creates a local recovery checkpoint. Keep a local backup and use the Versions panel before reconciling conflicts. Queued data and previous copies contain private article text, assets and booking information. Restrict access to the user profile. The retry file is written after a failed sync, so changes made just before a crash can still require autosave recovery.
+
+## Central PostgreSQL storage
+
+Set `"postgres":true` and a stable, unique `"editionKey"` per listener. Set `FOLIO_DATABASE_URL` in the server environment. Use an isolated database with a restricted service account and verified TLS for remote connections. The service creates `folio_history` on startup and imports a seed file on first use. PostgreSQL takes precedence over SQLite when enabled. The file must still exist at restart.
+
+Each successful save stores the full issue, author, server time and revision number. Index by edition and revision. Allow for storage growth and schedule independent database backups. Do not run two listeners writing the same edition. Duplicate revision writes fail and require restarting the stale listener. Only committed revisions are audited. Unsuccessful requests, reads and every keystroke are not tracked.
+
+For an isolated integration test, run `node team-test.cjs` to make the test certificate. Set `NODE_EXTRA_CA_CERTS=build/localhost.crt`, `FOLIO_TEST_PGHOST` and any required PostgreSQL environment variables. Run `node server/test.cjs`. It uses a unique edition in the test server's postgres database and leaves the test revisions there. Never point it at production.

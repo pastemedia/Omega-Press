@@ -1,10 +1,12 @@
-# Omega Press · Folio Press Pro 5.0
+# Omega Press · Folio Press Pro 6.0
 
 Desktop newspaper layout for Windows 10 and 11 (x64). Compose 15 × 20 inch editions using a seven-column grid, reusable masters, linked text frames and editable photo areas.
 
 [User guide and comparison](docs/Guide.pdf) · [Starter issue](docs/Sample.newspaper) · [Image masthead template](docs/Masthead.newspaper)
 
-The version 4 workspace includes document tabs, facing pages, recovery snapshots, ICC soft proofs, group movement, alignment, rotation, photo adjustments, polygon clipping, table editing, shared customer records, live plain-text collaboration, offline language tools, editing recipes and a page-turning HTML edition.
+Open **Publisher** with F6 to review assignments and deadlines, customise the workspace, prepare type and booking reports, configure test separations and export digital editions. Read the [newsroom setup](docs/Newsroom.md) and [draft connector instructions](docs/Connectors.md) before connecting external services.
+
+The workspace includes document tabs, facing pages, recovery snapshots, ICC soft proofs, group movement, alignment, rotation, photo adjustments, polygon clipping, table editing, shared customer records, live plain-text collaboration, offline language tools, editing recipes and a page-turning HTML edition.
 
 The workspace includes on-page typing (F2), focus mode (F4), floating Properties, story overflow feedback, column balancing, custom trim, drawing and gradients, named spot fills and overprint, direct CMYK JPEGs, section imposition, ad bookings and billing CSV. Studio also includes experimental IDML exchange, PDF import, OCR, HTML editions, structural PDF inspection, update checks and an optional [HTTPS newsroom](docs/Newsroom.md).
 
@@ -21,7 +23,17 @@ The editor also includes find and replace across an edition, automatic continuat
 3. Double-click a frame to edit a story or place your own artwork. Auto layout can import Word text and pair it with JPEG or PNG images. The public templates have empty photo and masthead slots.
 4. Check Preflight before exporting. Empty image slots are omitted from the PDF.
 
-## Version 5 production desk
+## Publisher in 6.0
+
+- **Overview** shows page status, assignees, warnings and deadlines. Category hints use English keyword lists. Summaries and headline ideas are extractive. Duplicate detection compares normalised copy within the first 20,000 characters. Review the original before approving. The process ink correction scales CMY on unlocked frames and keeps K. Review overlapping inks separately.
+- **Workspace** switches themes and displays, remembers the Publisher function key and saves named appearances. Click a ruler to create an issue-wide guide. Name layers to group frames for stacking and locking. Shadows, blend modes and transparency can cause rasterisation, especially on press output.
+- **Typography** uses browser text shaping with a measured line-breaking algorithm. It inserts hard breaks into plain, unlinked copy and is intended for a final column width. Preserve the unbroken original. GREP applies styles once with a worker time limit. Drop caps target plain body paragraphs. Footnotes and endnotes are independent frames with static references. Recheck placement and numbering.
+- **Language** inserts Meetei Mayek letters and signs using a phonetic key palette. The glyph check compares canvas renderings of up to 500 distinct characters and can miss fallback fonts. For bidirectional maps supply JSON with exact font names in `from` and `to`, a `source` and a `pairs` dictionary. Verify conversions for context and sequencing. No authoritative dictionary or complete transliterator is bundled.
+- **Revenue** filters bookings by insertion date, totals charges before tax, fills reserved classified frames and prepares draft financial and certificate forms. Review GST treatment with accounts. Use the separate handoff CLI for approved WordPress and Zoho work. Nothing posts on export.
+- **Plates** can add process registration targets and colour patches outside bleed with crop marks. Section presets are two-up booklet layouts. The experimental custom AM screen accepts CMYK only, rotates a round-dot threshold per channel, and supports horizontal mirroring, polarity reversal, midtone compensation and equal-CMY replacement with K. Use a printer-approved profile and calibrated trial plates. This is not a certified RIP or a full UCR/GCR colour engine. Uncompressed intermediate planes require substantial temporary space.
+- **Publish** saves local web editions and social images. Caption suggestions use nearby article text. Review captions against the photo. The WordPress export uses the story queue, which can differ from edited page text.
+
+## Production desk
 
 1. In **Stories**, submit each article, revise it as needed and approve it. Save copy before closing. Pagination appends one lead per new page in submission order. It fits the headline, generates folios and links up to 64 pages per article. Review short final pages manually. Existing layouts are preserved.
 2. **Editions** duplicates a local issue into a new draft tab and reserves unplaced bookings whose date exactly matches the issue. Place artwork separately. Duplicating carries over bookings. Reconcile them before billing. Lock approved pages here. Changes to issue-wide settings and linked stories can still affect appearance.
@@ -63,9 +75,13 @@ Run `node load-test.cjs` with the same prerequisites as the desktop tests to ope
 - Standard RGB PDF export runs locally. CMYK PDF/X-4, PDF/X-1a, PDF/X-3 and plate previews require a current version of [64-bit Ghostscript 10](https://ghostscript.com/releases/gsdnld.html) installed under Program Files/gs. Select the printer's output ICC profile for each session. The bundled FOGRA39 coated profile is a demonstration default.
 - Unicode Bengali and Meetei Mayek fonts are included. Supply licensed SHREE-MAN7 fonts separately. The experimental converter covers a subset of Bengali-script legacy characters. Proof every conversion.
 - Open the same saved issue on each computer and enable Share. Use separate frames on a trusted file share with exclusive locking and atomic rename. Applying overlapping edits pauses sync. Save a separate copy and reconcile any conflicts. TextRank ranks headline phrases locally. Optional generative suggestions require Ollama and an installed model on localhost port 11434.
-- See the [5.0 Windows Server 2025 tests](https://github.com/pastemedia/Omega-Press/actions/runs/50726478249). Licensed SHREE rendering, generative model output and physical printing require local verification. Check final PDF/X compliance independently before a press run.
+- See the [6.0 Windows Server 2025 tests](https://github.com/pastemedia/Omega-Press/actions/runs/50729668335). Licensed SHREE rendering, generative model output and physical printing require local verification. Check final PDF/X compliance independently before a press run.
 
 ## Verification
+
+- Run `node screen-test.cjs` to measure black coverage, compensation, mirror and polarity. Run `node business-test.cjs` for mocked draft requests and sample tax arithmetic. Both require the project build and dependencies.
+- With the desktop test prerequisites installed, set `FOLIO_PHOTO_TEST=1` and run `node load-test.cjs` to generate and open 100 pages with 100 distinct 2400 × 1600 synthetic JPEGs. The Linux run opened 2,800 frames in 8.87 s and navigated to the last page in 0.88 s. This measures opening and navigation only.
+- The optional server has separate dependencies under server/. See docs/Newsroom.md for the PostgreSQL integration test.
 
 - Run `node press-test.cjs` after the build to check imposed trim, bleed, marks, signature ordering and JPEG ink scaling.
 - Run `node language-test.cjs` for synthetic mapping and language checks. These fixtures do not establish real SHREE font coverage.
@@ -78,7 +94,7 @@ Use Node.js 24, npm and Electron 39.2.3. Run `npm ci`, `npx tsc` and `npm run bu
 
 For Windows packaging on Linux, install NSIS 3.11, create the pro directory and extract the official Electron Windows x64 distribution under build/win after checking the release checksum. Run `node bundle.mjs` followed by `makensis setup.nsi`. The installer is written to pro/.
 
-Run `node team-test.cjs` with OpenSSL available for loopback tests of newsroom permissions and conflict handling. For smoke tests, extract the matching Linux x64 Electron distribution into build/linux, install Ghostscript 10 and create pro/. Run `npm test` in an isolated test environment. The automated test harness disables Chromium sandboxing for the test process, mocks file dialogs and writes test outputs under build/ and pro/. The stale-save test deliberately triggers a conflict. Run `node load-test.cjs` and then `python build/proguide.py` with ReportLab and Pillow installed after the tests to generate the illustrated guide.
+Run `node team-test.cjs` with OpenSSL available for loopback tests of newsroom permissions and conflict handling. For smoke tests, extract the matching Linux x64 Electron distribution into build/linux, install Ghostscript 10 and create pro/. Run `npm test` in an isolated test environment. The automated test harness disables Chromium sandboxing for the test process, mocks file dialogs and writes test outputs under build/ and pro/. The stale-save test deliberately triggers a conflict. Run `node load-test.cjs` in its default 48-page mode and then `python build/proguide.py` with ReportLab and Pillow installed after the tests to generate the illustrated guide.
 
 ## License
 

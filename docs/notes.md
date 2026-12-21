@@ -1,5 +1,5 @@
-Folio Press Pro 5.0 for Windows x64
+Folio Press Pro 6.0 for Windows x64
 
-Production desk adds a story queue, linked pagination, draft editions, dated ad reservations and printable page controls. Press exports include PDF/X-1a, a preflight report, CMYK TIFF sheets, screened 1-bit TIFF test sets and social proofs. The optional HTTPS newsroom supports editorial roles and SQLite revision history.
+Open Publisher with F6 for edition progress, assignments, layer controls, type composition, script mappings, booking reports, screening and web exports. The optional newsroom service adds a submission portal, WebSocket updates and a PostgreSQL revision history. Download the source for the optional services and draft connectors.
 
-Back up projects before upgrading. This unsigned installer replaces earlier Pro builds. Press tools require current 64-bit Ghostscript 10. Supply your own newspaper ICC profile and verified legacy mappings. Validate PDFs and separations with your printer before plate exposure.
+This unsigned installer replaces earlier Pro installations. Back up issues before upgrading. Use current 64-bit Ghostscript 10 for press output. Custom screening is experimental. Confirm the press profile, screening and PDF compliance before any plate exposure.
