@@ -8,7 +8,11 @@ const {
 } = require("electron");
 const fs = require("node:fs"),
   path = require("node:path");
-let profile,
+const { merge, equal } = require("./shared.cjs");
+let snapshot,
+  incoming,
+  pendingDoc,
+  profile,
   revision,
   pendingRevision,
   win,
@@ -79,13 +83,52 @@ app.whenReady().then(() => {
       const input = fs.readFileSync(file, "utf8");
       pendingRevision = digest(input);
       const doc = JSON.parse(input);
+      pendingDoc = doc;
       pending = file.endsWith(".newspaper") ? file : null;
       return doc;
     }
   });
   ipcMain.handle("accept", () => {
+    snapshot = pendingDoc;
+    incoming = null;
     current = pending;
     revision = pendingRevision;
+  });
+  ipcMain.handle("sync", (_, data) => {
+    if (!current || !snapshot) throw Error("Save the issue before sharing.");
+    const lock = current + ".folio-lock";
+    let fd;
+    try {
+      fd = fs.openSync(lock, "wx");
+    } catch (e) {
+      if (e.code === "EEXIST") return { busy: true };
+      throw e;
+    }
+    try {
+      const raw = fs.readFileSync(current, "utf8"),
+        remote = JSON.parse(raw),
+        local = JSON.parse(data);
+      const merged = merge(snapshot, local, remote);
+      const output = equal(merged, remote) ? raw : JSON.stringify(merged);
+      if (output !== raw) write(current, output);
+      const hash = digest(output);
+      if (equal(merged, local)) {
+        snapshot = merged;
+        revision = hash;
+        return {};
+      }
+      incoming = { hash, merged };
+      return { hash, doc: merged };
+    } finally {
+      fs.closeSync(fd);
+      fs.unlinkSync(lock);
+    }
+  });
+  ipcMain.handle("ack", (_, hash) => {
+    if (incoming?.hash !== hash) throw Error("Issue changed during sync");
+    snapshot = incoming.merged;
+    revision = hash;
+    incoming = null;
   });
   ipcMain.handle("save", async (_, data, as, name) => {
     const file =
@@ -118,6 +161,8 @@ app.whenReady().then(() => {
         fs.closeSync(fd);
         fs.unlinkSync(lock);
       }
+      snapshot = JSON.parse(data);
+      incoming = null;
       current = file;
       return true;
     }
@@ -150,9 +195,9 @@ app.whenReady().then(() => {
       throw Error("Check the locally installed Ollama model name.");
     return (await reply.json()).response;
   });
-  ipcMain.handle("pdf", async (_, name, mode) => {
+  ipcMain.handle("pdf", async (_, name, mode, options = {}) => {
     const preview = mode === "plates";
-    if (mode !== "rgb" && mode !== "press" && !preview)
+    if (mode !== "rgb" && mode !== "press" && mode !== "x4" && !preview)
       throw Error("Unknown print mode");
     const { filePath } = preview
       ? { filePath: true }
@@ -169,8 +214,11 @@ app.whenReady().then(() => {
     });
     const output =
       mode === "rgb"
-        ? bytes
-        : await require("./press.cjs").press(bytes, profile, preview);
+        ? await require("./press.cjs").impose(bytes, options)
+        : await require("./press.cjs").press(bytes, profile, preview, {
+            ...options,
+            x4: mode === "x4",
+          });
     if (preview) return output;
     fs.writeFileSync(filePath, output);
     return true;

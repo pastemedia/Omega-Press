@@ -1,3 +1,6 @@
+import { Colour, RunTools } from "./production";
+import { decorate, rebase, lang } from "./type";
+import type { Mark } from "./model";
 import { Writer, Panels, plateUrl } from "./panels";
 import { fitPage, fitFrame, enhance } from "./pro";
 import {
@@ -162,6 +165,10 @@ const copyPage = (p: Page) => {
 import { Find, parsePages, removePage } from "./edition";
 import { Search } from "lucide-react";
 function App() {
+  const [marks, setMarks] = state<Mark[]>([]),
+    refBox = useRef<HTMLTextAreaElement>(null);
+  const [printing, printingSet] = state(false);
+
   const [range, setRange] = state("");
 
   const [profile, setProfile] = state("FOGRA39 coated"),
@@ -194,10 +201,97 @@ function App() {
     target = useRef(""),
     last = useRef(doc);
   last.current = doc;
+  const [live, Live] = state(false),
+    dragging = useRef(false);
+  useEffect(() => {
+    if (!live || modal) return;
+    let cancelled = false,
+      running = false;
+    const timer = setInterval(async () => {
+      if (
+        running ||
+        dragging.current ||
+        document.activeElement?.matches("input,textarea,select")
+      )
+        return;
+      running = true;
+      try {
+        const result = await api.sync(serialize(doc));
+        if (cancelled || last.current !== doc || dragging.current) return;
+        if (result.busy) {
+          U("Shared issue busy · retrying");
+          return;
+        }
+        if (result.doc) {
+          validate(result.doc);
+          const pos = result.doc.pages.findIndex((q: Page) => q.id === p.id);
+          undo.current = [];
+          redo.current = [];
+          D(result.doc);
+          P(Math.max(0, pos));
+          await api.ack(result.hash);
+        }
+        if (last.current === doc || last.current === result.doc) {
+          Q(false);
+          api.dirty(false);
+          U("Shared issue synced");
+        }
+      } catch (e) {
+        if (!cancelled) {
+          Live(false);
+          saveAs.current = true;
+          U("Sync paused");
+          alert("Sync paused. " + String(e));
+        }
+      } finally {
+        running = false;
+      }
+    }, 1600);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [live, modal, doc, pi]);
   const index = Math.min(pi, doc.pages.length - 1),
     p = doc.pages[index],
     f = p.frames.find((a) => a.id === sel),
     scale = zoom || fit;
+  const pressOptions = doc.pressOptions ?? {
+    bleed: 0,
+    marks: false,
+    book: false,
+  };
+  const [pressView, setPressView] = state(false);
+  const inkMap: Record<string, number[]> = {};
+  const inkCodes = new Map<string, string>();
+  const reserved = new Set(
+    doc.pages
+      .flatMap((q) => q.frames.flatMap((a) => [a.ink, a.fill]))
+      .map((a) => a.toLowerCase()),
+  );
+  for (const style of [
+    ...Object.values(doc.characters || {}),
+    ...Object.values(doc.paragraphs || {}),
+  ])
+    if (style.ink) reserved.add(style.ink.toLowerCase());
+  let serial = 0x05b501;
+  function processColour(
+    ch: number[] | undefined,
+    fallback: string,
+    output: boolean,
+  ) {
+    if (!ch || !output || !pressView) return fallback;
+    const id = ch.join(",");
+    if (!inkCodes.has(id)) {
+      while (reserved.has("#" + serial.toString(16).padStart(6, "0"))) serial++;
+      const code = serial++;
+      inkMap[[code >> 16, (code >> 8) & 255, code & 255].join(",")] = ch;
+      inkCodes.set(id, "#" + code.toString(16).padStart(6, "0"));
+    }
+    return inkCodes.get(id)!;
+  }
+  const inkRef = useRef(inkMap);
+  inkRef.current = inkMap;
   const selectedPages = parsePages(range, doc.pages.length);
   const layout = useMemo(() => compose(doc), [doc, ready]);
   const source = f && (layout.roots[f.id] || f);
@@ -269,7 +363,7 @@ function App() {
           ?.scrollIntoView({ block: "center", inline: "center" }),
       );
   }
-  function reset(d: Issue, msg: string) {
+  function validate(d: Issue) {
     if (
       d.version !== 1 ||
       !d.pages?.length ||
@@ -313,6 +407,10 @@ function App() {
         ids.add(a.id);
       }
     compose(d);
+  }
+  function reset(d: Issue, msg: string) {
+    validate(d);
+    Live(false);
     saveAs.current = true;
     undo.current = [];
     redo.current = [];
@@ -349,6 +447,11 @@ function App() {
       .slice(0, 90)
       .trim() || "Issue";
   async function save(as = false) {
+    if (live && !as) {
+      U("Live sync saves automatically");
+      return;
+    }
+    Live(false);
     try {
       if (await api.save(serialize(doc), as || saveAs.current, filename)) {
         saveAs.current = false;
@@ -374,6 +477,8 @@ function App() {
     )
       return;
     let after = "";
+    printingSet(output !== "plates" && !!pressOptions.bleed);
+    setPressView(output !== "rgb");
     document.body.classList.toggle("press", output !== "rgb");
     B(subset);
     M("Exporting PDF");
@@ -392,8 +497,9 @@ function App() {
             : rangePages.length
               ? "-selection"
               : "") +
-          (output === "press" ? "-CMYK" : ""),
+          (output === "press" ? "-CMYK" : output === "x4" ? "-X4" : ""),
         output,
+        { ...(output === "plates" ? {} : pressOptions), inks: inkRef.current },
       );
       if (output === "plates") {
         setPlates(result.map(plateUrl));
@@ -403,6 +509,8 @@ function App() {
       alert(String(e));
     } finally {
       B([]);
+      setPressView(false);
+      printingSet(false);
       document.body.classList.remove("press");
       M(after);
     }
@@ -458,6 +566,7 @@ function App() {
     if (t.locked) return;
     S(a.id);
     T(t.text);
+    setMarks(t.marks || []);
     pickFont(t.font);
     M("Edit story");
   }
@@ -502,7 +611,7 @@ function App() {
             a.next === f.id
               ? { ...a, next: f.next }
               : a.id === f.next && source === f
-                ? { ...a, text: f.text }
+                ? { ...a, text: f.text, marks: f.marks }
                 : a,
           ),
       })),
@@ -583,6 +692,7 @@ function App() {
     e.stopPropagation();
     S(a.id);
     if (a.locked) return;
+    dragging.current = true;
     const sx = e.clientX,
       sy = e.clientY,
       el = e.currentTarget as HTMLElement;
@@ -642,6 +752,7 @@ function App() {
       });
     }
     function end() {
+      dragging.current = false;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       if (pos) patch(pos, a);
@@ -724,12 +835,24 @@ function App() {
       >
         {q.frames.map((a) => {
           const selected = editing && a === f;
+          const print = mode === "output";
+          const ink = processColour(a.processInk, a.ink, print),
+            paint = processColour(a.processFill, a.fill, print);
+          const extend =
+            print && printing && ["Box", "Photo", "Rule"].includes(a.kind);
+          const l = extend && a.x <= 0.01 ? 24 : 0,
+            t = extend && a.y <= 0.01 ? 24 : 0;
+          const r = extend && a.x + a.w >= W - 0.01 ? 24 : 0,
+            b = extend && a.y + a.h >= H - 0.01 ? 24 : 0;
           return (
             <div
               key={a.id}
               className={
                 "frame " +
-                (a.kind === "Rule" && doc.blackNeutrals && neutral(a.fill)
+                (a.kind === "Rule" &&
+                !a.processFill &&
+                doc.blackNeutrals &&
+                neutral(a.fill)
                   ? "krule "
                   : "") +
                 (editing ? "live " : "") +
@@ -748,12 +871,12 @@ function App() {
                   : undefined
               }
               style={{
-                left: a.x,
-                top: a.y,
-                width: a.w,
-                height: a.h,
-                background: a.fill,
-                border: a.border + "px solid " + a.ink,
+                left: a.x - l,
+                top: a.y - t,
+                width: a.w + l + r,
+                height: a.h + t + b,
+                background: paint,
+                border: a.border + "px solid " + ink,
               }}
             >
               <div className="clip">
@@ -778,7 +901,7 @@ function App() {
                     </div>
                   ) : null)}
                 {a.kind === "Table" && (
-                  <table style={typography(a)}>
+                  <table style={{ ...typography(a), color: ink }}>
                     <tbody>
                       {a.text.split("\n").map((row, i) => (
                         <tr key={i}>
@@ -806,9 +929,10 @@ function App() {
                   layout.roots[a.id] === a && (
                     <div className="empty">Double-click to type</div>
                   )}
-                {layout.pieces[a.id]?.map(({ value, ...pos }, i) => (
+                {layout.pieces[a.id]?.map(({ value, offset, ...pos }, i) => (
                   <div
                     key={i}
+                    lang={lang(a)}
                     className={
                       (a.black ??
                       ((["Article", "Text", "Continuation"].includes(a.label) &&
@@ -819,12 +943,29 @@ function App() {
                     }
                     style={{
                       ...typography(a, doc),
+                      color: ink,
                       ...pos,
                       position: "absolute",
                       overflow: "hidden",
                     }}
                   >
-                    {value}
+                    {layout.roots[a.id]?.marks?.length ? (
+                      <span
+                        style={{ display: "contents" }}
+                        ref={(el) => {
+                          if (el)
+                            decorate(
+                              el,
+                              value,
+                              offset,
+                              layout.roots[a.id],
+                              doc,
+                            );
+                        }}
+                      />
+                    ) : (
+                      value
+                    )}
                   </div>
                 ))}
               </div>
@@ -990,7 +1131,7 @@ function App() {
       <main>
         <nav>
           <div className="brand">
-            <Newspaper size={23} /> Folio Press <em>PRO 2.1</em>
+            <Newspaper size={23} /> Folio Press <em>PRO 3.0</em>
           </div>
           <Btn
             icon={FilePlus2}
@@ -1007,6 +1148,29 @@ function App() {
             icon={ChevronDown}
             tip="More file options"
             onClick={() => M("File")}
+          />
+          <Btn
+            label={live ? "Live sync" : "Share"}
+            active={live}
+            onClick={() => {
+              if (live) {
+                Live(false);
+                U("Sync off");
+                return;
+              }
+              if (saveAs.current)
+                return alert(
+                  "Save a .newspaper issue in a shared folder first.",
+                );
+              if (
+                confirm(
+                  "Automatically save changes and receive other editors’ updates? Open the same file on each computer and enable Share. Work on separate frames. Sync pauses while dialogs are open.",
+                )
+              ) {
+                Live(true);
+                U("Connecting…");
+              }
+            }}
           />
           <span className="title">
             {doc.title}
@@ -1431,6 +1595,37 @@ function App() {
                   {f.kind === "Text" && (
                     <section>
                       <h3>Typography</h3>
+                      <label>
+                        Script shaping
+                        <select
+                          aria-label="Script shaping"
+                          value={f.script || "auto"}
+                          onChange={(e) => {
+                            const script = e.target.value as Frame["script"];
+                            patch(
+                              script === "auto"
+                                ? { script }
+                                : {
+                                    script,
+                                    font:
+                                      script === "mni-Beng"
+                                        ? fonts[2]
+                                        : fonts[3],
+                                    tracking: 0,
+                                    leading: Math.max(f.leading, 1.48),
+                                  },
+                            );
+                          }}
+                        >
+                          <option value="auto">Font default</option>
+                          <option value="mni-Beng">
+                            Manipuri · Bengali script
+                          </option>
+                          <option value="mni-Mtei">
+                            Manipuri · Meetei Mayek
+                          </option>
+                        </select>
+                      </label>
                       <div className="row">
                         <Btn
                           label="Fit article"
@@ -1454,7 +1649,14 @@ function App() {
                               f.ink === base.ink) ||
                               (!!doc.blackNeutrals && neutral(f.ink)))
                           }
-                          onChange={(e) => patch({ black: e.target.checked })}
+                          onChange={(e) =>
+                            patch({
+                              black: e.target.checked,
+                              ...(e.target.checked
+                                ? { processInk: undefined }
+                                : {}),
+                            })
+                          }
                         />
                         Black plate only in press PDF
                       </label>
@@ -1468,7 +1670,12 @@ function App() {
                         <select
                           value=""
                           aria-label="Apply style"
-                          onChange={(e) => patch(doc.styles[e.target.value])}
+                          onChange={(e) =>
+                            patch({
+                              ...doc.styles[e.target.value],
+                              processInk: undefined,
+                            })
+                          }
                         >
                           <option disabled value="">
                             Apply style…
@@ -1667,6 +1874,7 @@ function App() {
                   )}
                   <section>
                     <h3>Appearance</h3>
+                    <Colour key={f.id} f={f} patch={patch} />
                     {["Photo", "Table", "Box"].includes(f.kind) && (
                       <>
                         <label>
@@ -1708,7 +1916,12 @@ function App() {
                         <input
                           type="color"
                           value={f.ink}
-                          onChange={(e) => patch({ ink: e.target.value })}
+                          onChange={(e) =>
+                            patch({
+                              ink: e.target.value,
+                              processInk: undefined,
+                            })
+                          }
                         />
                       </label>
                       <label>
@@ -1716,13 +1929,20 @@ function App() {
                         <input
                           type="color"
                           value={f.fill === "transparent" ? "#ffffff" : f.fill}
-                          onChange={(e) => patch({ fill: e.target.value })}
+                          onChange={(e) =>
+                            patch({
+                              fill: e.target.value,
+                              processFill: undefined,
+                            })
+                          }
                         />
                       </label>
                       {inputs(["border"], f, patch)}
                       <Btn
                         label="No fill"
-                        onClick={() => patch({ fill: "transparent" })}
+                        onClick={() =>
+                          patch({ fill: "transparent", processFill: undefined })
+                        }
                       />
                     </div>
                   </section>
@@ -1755,6 +1975,13 @@ function App() {
         accept=".jpg,.jpeg,.png,.tif,.tiff"
         onChange={(e) => photo(e.target)}
       />
+      {printing && (
+        <style>
+          {
+            "@page{size:15.5in 20.5in;margin:0}@media print{.print>div{width:1488px;height:1968px;padding:24px;overflow:hidden}.print .output{overflow:visible}}"
+          }
+        </style>
+      )}
       <div className="print">
         {doc.pages.map((q, i) =>
           !printPages.length || printPages.includes(i) ? (
@@ -1796,12 +2023,65 @@ function App() {
                       }).segment(draft),
                     ).filter((x) => x.isWordLike).length
                   }{" "}
-                  words · {draft.length} characters
+                  words ·{" "}
+                  {Array.from(new Intl.Segmenter("mni").segment(draft)).length}{" "}
+                  graphemes
                 </span>
               </div>
+              {source.kind === "Text" && (
+                <RunTools
+                  {...{ doc, change, draft, refBox, marks }}
+                  update={setMarks}
+                />
+              )}
+              {!/shree|ratha/i.test(draftFont) && (
+                <div className="row">
+                  <small>Convert digits in selection or whole story</small>
+                  {["0123456789", "০১২৩৪৫৬৭৮৯", "꯰꯱꯲꯳꯴꯵꯶꯷꯸꯹"].map((digits) => (
+                    <button
+                      key={digits}
+                      style={{
+                        fontFamily:
+                          '"Noto Serif Bengali","Noto Sans Meetei Mayek",sans-serif',
+                      }}
+                      onClick={() => {
+                        const el = refBox.current!;
+                        const [a, b] =
+                          el.selectionStart === el.selectionEnd
+                            ? [0, draft.length]
+                            : [el.selectionStart, el.selectionEnd];
+                        T(
+                          draft.slice(0, a) +
+                            draft
+                              .slice(a, b)
+                              .replace(
+                                /[0-9০-৯꯰-꯹]/g,
+                                (c) =>
+                                  digits[
+                                    "0123456789০১২৩৪৫৬৭৮৯꯰꯱꯲꯳꯴꯵꯶꯷꯸꯹".indexOf(
+                                      c,
+                                    ) % 10
+                                  ],
+                              ) +
+                            draft.slice(b),
+                        );
+                        requestAnimationFrame(() => {
+                          el.focus();
+                          el.setSelectionRange(a, b);
+                        });
+                      }}
+                    >
+                      {digits.slice(1, 4)}
+                    </button>
+                  ))}
+                </div>
+              )}
               <Writer
                 text={draft}
-                set={T}
+                set={(s) => {
+                  setMarks(rebase(marks, draft, s) || []);
+                  T(s);
+                }}
                 font={source.font}
                 unicode={() => pickFont(fonts[2])}
                 headline={(title) => {
@@ -1827,7 +2107,12 @@ function App() {
                             frames: [
                               ...q.frames.map((a) =>
                                 a === source
-                                  ? { ...a, text: draft, font: draftFont }
+                                  ? {
+                                      ...a,
+                                      text: draft,
+                                      font: draftFont,
+                                      marks,
+                                    }
                                   : a,
                               ),
                               heading,
@@ -1843,6 +2128,8 @@ function App() {
                 }}
               />
               <textarea
+                ref={refBox}
+                lang={lang(source)}
                 autoFocus
                 style={{
                   ...typography({ ...source, font: draftFont }),
@@ -1852,7 +2139,10 @@ function App() {
                   letterSpacing: 0,
                 }}
                 value={draft}
-                onChange={(e) => T(e.target.value)}
+                onChange={(e) => {
+                  setMarks(rebase(marks, draft, e.target.value) || []);
+                  T(e.target.value);
+                }}
               />
               <small>
                 Paste plain text from Word. Use the original SHREE font for
@@ -1863,7 +2153,7 @@ function App() {
                 label="Apply text"
                 className="primary"
                 onClick={() => {
-                  patch({ text: draft, font: draftFont }, source);
+                  patch({ text: draft, font: draftFont, marks }, source);
                   close();
                 }}
               />
@@ -2041,13 +2331,76 @@ function App() {
                       value={mode}
                       onChange={(e) => setMode(e.target.value)}
                     >
+                      <option value="x4">Press PDF · CMYK · PDF/X-4</option>
                       <option value="rgb">Standard PDF · RGB</option>
                       <option value="press">
                         Press PDF · CMYK · PDF/X-3:2002
                       </option>
                     </select>
                   </label>
-                  {mode === "press" && (
+                  <div className="probox">
+                    <label>
+                      Bleed
+                      <select
+                        aria-label="Bleed"
+                        value={pressOptions.bleed}
+                        onChange={(e) =>
+                          change({
+                            ...doc,
+                            pressOptions: {
+                              ...pressOptions,
+                              bleed: +e.target.value,
+                            },
+                          })
+                        }
+                      >
+                        {[0, 2, 3, 4, 5, 6].map((v) => (
+                          <option key={v} value={v}>
+                            {v} mm
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={pressOptions.marks}
+                        onChange={(e) =>
+                          change({
+                            ...doc,
+                            pressOptions: {
+                              ...pressOptions,
+                              marks: e.target.checked,
+                            },
+                          })
+                        }
+                      />
+                      Crop marks
+                    </label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={pressOptions.book}
+                        onChange={(e) =>
+                          change({
+                            ...doc,
+                            pressOptions: {
+                              ...pressOptions,
+                              book: e.target.checked,
+                            },
+                          })
+                        }
+                      />
+                      Booklet imposition · two-up
+                    </label>
+                    <small>
+                      Edge photos, boxes and rules extend into bleed. Imposition
+                      pairs outer and inner pages, adds blanks to a multiple of
+                      four and uses a shared fold. Plate preview shows the
+                      single trimmed page.
+                    </small>
+                  </div>
+                  {(mode === "press" || mode === "x4") && (
                     <div className="probox">
                       <strong>{profile}</strong>
                       <small>

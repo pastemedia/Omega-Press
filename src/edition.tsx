@@ -1,3 +1,4 @@
+import { rebase } from "./type";
 import React, { useState, useEffect } from "react";
 import { Issue, Frame, Page } from "./model";
 
@@ -36,6 +37,7 @@ export function removePage(doc: Issue, page: Page) {
         edits.set(a.id, {
           ...a,
           text: i === 0 ? root.text : a.text,
+          marks: i === 0 ? root.marks : a.marks,
           next: chain[i + 1]?.id || "",
         }),
       );
@@ -96,7 +98,17 @@ export function Find({ doc, index, change, select }: Props) {
           text += f.text.slice(start, h.at) + sub;
           start = h.at + h.value.length;
         }
-        return { ...f, text: text + f.text.slice(start) };
+        let marks = f.marks,
+          original = f.text;
+        for (const h of [...items].reverse()) {
+          const next =
+            original.slice(0, h.at) +
+            sub +
+            original.slice(h.at + h.value.length);
+          marks = rebase(marks, original, next);
+          original = next;
+        }
+        return { ...f, text: text + f.text.slice(start), marks };
       }),
     }));
     change({ ...doc, pages });

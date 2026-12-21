@@ -162,6 +162,7 @@ export function plateUrl(buf: Uint8Array) {
   return c.toDataURL();
 }
 import { InkMap } from "./edition";
+import { Ads } from "./production";
 export function Panels({
   modal,
   doc,
@@ -335,6 +336,7 @@ export function Panels({
         >
           Place ad frame at bottom right
         </button>
+        <Ads {...{ doc, index, change, select, cols, h }} />
         <small>
           Double-click the new frame to place artwork. Price excludes taxes.
         </small>
@@ -402,8 +404,8 @@ export function Panels({
       <>
         <p>
           Save the issue to a shared folder. Assign pages and record review
-          notes. Reopen the shared file before each handoff. Saving a stale copy
-          is blocked.
+          notes. Enable Share on each computer to work on separate frames. Close
+          this dialog to resume syncing.
         </p>
         {doc.pages.map((q, i) => {
           const edit = (opts: Partial<Page>) =>

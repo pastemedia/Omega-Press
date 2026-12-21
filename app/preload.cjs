@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld(
   Object.fromEntries(
     [
       "save",
+      "sync",
+      "ack",
       "open",
       "accept",
       "recover",

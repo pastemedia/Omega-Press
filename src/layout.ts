@@ -1,3 +1,4 @@
+import { decorate, lang } from "./type";
 import { Issue, Frame } from "./model";
 export function neutral(ink: string) {
   if (!/^#[0-9a-f]{6}$/i.test(ink)) return false;
@@ -22,7 +23,11 @@ export function typography(f: Frame, d?: Issue) {
     fontWeight: f.bold ? 700 : 400,
     fontStyle: f.italic ? "italic" : "normal",
     textAlign: f.align as "left",
-    letterSpacing: f.tracking + "px",
+    letterSpacing: lang(f) ? "normal" : f.tracking + "px",
+    fontFeatureSettings: lang(f)
+      ? '"locl","ccmp","liga","clig","mark","mkmk"'
+      : "normal",
+    fontKerning: "normal" as const,
     color: f.ink,
     whiteSpace: "pre-wrap" as const,
     overflowWrap: "anywhere" as const,
@@ -34,16 +39,25 @@ type Piece = {
   width: number;
   height: number;
   value: string;
+  offset: number;
 };
 const probe = document.createElement("div");
 probe.className = "measure";
 probe.style.cssText =
   "position:fixed;left:-5000px;top:0;visibility:hidden;box-sizing:border-box;";
 document.body.append(probe);
-function fit(value: string, width: number, height: number) {
+function fit(
+  value: string,
+  width: number,
+  height: number,
+  offset: number,
+  root: Frame,
+  d: Issue,
+) {
   probe.style.width = width + "px";
   function fits(n: number) {
-    probe.textContent = value.slice(0, n);
+    if (root.marks?.length) decorate(probe, value.slice(0, n), offset, root, d);
+    else probe.textContent = value.slice(0, n);
     return (
       probe.getBoundingClientRect().height <= height + 0.01 &&
       probe.scrollWidth <= width + 1
@@ -70,6 +84,7 @@ function fit(value: string, width: number, height: number) {
     Math.max(value.lastIndexOf(" ", lo - 1), value.lastIndexOf("\n", lo - 1)) +
     1;
   if (cut && cut <= lo) return cut;
+  if (lo === 0) return 0;
   let boundary = 0;
   for (const s of new Intl.Segmenter().segment(value)) {
     if (s.index > lo) break;
@@ -127,6 +142,7 @@ export function compose(d: Issue) {
         .replaceAll("{{page}}", String(page + 1))
         .replaceAll("{{date}}", d.date)
         .replaceAll("{{edition}}", d.edition);
+      probe.lang = lang(f);
       Object.assign(probe.style, typography(f, d));
       const dest = byId.get(f.next);
       const from =
@@ -213,7 +229,7 @@ export function compose(d: Issue) {
               prev[1] = end;
             else runs.push([top, end, l, r - l]);
           }
-          for (const [begin, end, offset, w] of runs) {
+          for (const [begin, end, inset, w] of runs) {
             const grid = spacing(f, d) ? (d.lineGrid! * 96) / 72 : 0;
             const y = f.y + f.border + begin - d.margin;
             const top = grid
@@ -221,14 +237,16 @@ export function compose(d: Issue) {
               : begin;
             if (top >= end) continue;
             if (!value) break;
-            const n = fit(value, w, end - top);
+            const offset = root.text.length - value.length;
+            const n = fit(value, w, end - top, offset, root, d);
             if (n)
               out.push({
-                left: left + offset,
+                left: left + inset,
                 top,
                 width: w,
                 height: end - top,
                 value: value.slice(0, n),
+                offset,
               });
             value = value.slice(n);
           }

@@ -1,10 +1,12 @@
-# Omega Press · Folio Press Pro 2.1
+# Omega Press · Folio Press Pro 3.0
 
 Desktop newspaper layout for Windows 10 and 11 (x64). Compose 15 × 20 inch editions using a seven-column grid, reusable masters, linked text frames and editable photo areas.
 
 [User guide and comparison](docs/Guide.pdf) · [Starter issue](docs/Sample.newspaper) · [Image masthead template](docs/Masthead.newspaper)
 
-Version 2.1 adds find and replace across an edition, automatic continuation labels, page reordering, linked story preservation, page-range export, a body line grid and optional export blocking. The total ink map uses 72 dpi separations and is a proofing aid. Review near-black conversion with the correct paper profile. The installer is unsigned.
+Version 3.0 adds process CMYK values on frames, PDF/X-4, bleed, crop marks, two-up folded imposition, reusable paragraph and character styles, Manipuri script and numeral controls, automatic ad placement and shared-folder collaboration.
+
+The editor also includes find and replace across an edition, automatic continuation labels, page reordering, linked story preservation, page-range export, a body line grid and optional export blocking. The total ink map uses 72 dpi separations and is a proofing aid. Review near-black conversion with the correct paper profile. The installer is unsigned.
 
 ![Folio Press Pro editor](docs/editor.png)
 
@@ -17,9 +19,9 @@ Version 2.1 adds find and replace across an edition, automatic continuation labe
 
 ## Production notes
 
-- Standard RGB PDF export runs locally. CMYK PDF/X-3 and plate previews require [64-bit Ghostscript 10](https://ghostscript.com/releases/gsdnld.html) installed under Program Files/gs. Select the printer's output ICC profile for each session. The bundled FOGRA39 coated profile is a demonstration default.
+- Standard RGB PDF export runs locally. CMYK PDF/X-4, PDF/X-3 and plate previews require a current version of [64-bit Ghostscript 10](https://ghostscript.com/releases/gsdnld.html) installed under Program Files/gs. Select the printer's output ICC profile for each session. The bundled FOGRA39 coated profile is a demonstration default.
 - Unicode Bengali and Meetei Mayek fonts are included. Supply licensed SHREE-MAN7 fonts separately. The experimental converter covers a subset of Bengali-script legacy characters. Proof every conversion.
-- Newsroom assignments support sequential shared-file editing with stale-save detection. TextRank ranks headline phrases locally. Optional generative suggestions require Ollama and an installed model on localhost port 11434.
+- Open the same saved issue on each computer and enable Share. Use separate frames on a trusted file share with exclusive locking and atomic rename. Applying overlapping edits pauses sync. Save a separate copy and reconcile any conflicts. TextRank ranks headline phrases locally. Optional generative suggestions require Ollama and an installed model on localhost port 11434.
 - The editor and press pipeline were tested on Linux. Native Windows installation, licensed SHREE rendering, generative model output and physical printing require local verification. Check final PDF/X compliance independently before a press run.
 
 ## Build from source

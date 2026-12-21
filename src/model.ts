@@ -40,7 +40,22 @@ export const styles: Record<string, Style> = {
     tracking: 1,
   },
 };
+export type Mark = {
+  start: number;
+  end: number;
+  type: "paragraph" | "character";
+  name: string;
+};
+export type Format = Partial<Style> & {
+  indent?: number;
+  after?: number;
+  underline?: boolean;
+};
 export type Frame = Style & {
+  marks?: Mark[];
+  script?: "mni-Beng" | "mni-Mtei" | "auto";
+  processInk?: number[];
+  processFill?: number[];
   id: string;
   kind: string;
   label: string;
@@ -78,6 +93,9 @@ export type Page = {
 };
 export type Issue = {
   version: 1;
+  paragraphs?: Record<string, Format>;
+  characters?: Record<string, Format>;
+  pressOptions?: { bleed: number; book: boolean; marks: boolean };
   blackNeutrals?: boolean;
   lineGrid?: number;
   minimumDpi?: number;
