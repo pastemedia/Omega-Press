@@ -1,10 +1,10 @@
-# Omega Press · Folio Press Pro 4.0
+# Omega Press · Folio Press Pro 5.0
 
 Desktop newspaper layout for Windows 10 and 11 (x64). Compose 15 × 20 inch editions using a seven-column grid, reusable masters, linked text frames and editable photo areas.
 
 [User guide and comparison](docs/Guide.pdf) · [Starter issue](docs/Sample.newspaper) · [Image masthead template](docs/Masthead.newspaper)
 
-Version 4.0 adds document tabs, facing pages, recovery snapshots, ICC soft proofs, group movement, alignment, rotation, photo adjustments, polygon clipping, table editing, shared customer records, live plain-text collaboration, offline language tools, editing recipes and a page-turning HTML edition.
+The version 4 workspace includes document tabs, facing pages, recovery snapshots, ICC soft proofs, group movement, alignment, rotation, photo adjustments, polygon clipping, table editing, shared customer records, live plain-text collaboration, offline language tools, editing recipes and a page-turning HTML edition.
 
 The workspace includes on-page typing (F2), focus mode (F4), floating Properties, story overflow feedback, column balancing, custom trim, drawing and gradients, named spot fills and overprint, direct CMYK JPEGs, section imposition, ad bookings and billing CSV. Studio also includes experimental IDML exchange, PDF import, OCR, HTML editions, structural PDF inspection, update checks and an optional [HTTPS newsroom](docs/Newsroom.md).
 
@@ -21,10 +21,32 @@ The editor also includes find and replace across an edition, automatic continuat
 3. Double-click a frame to edit a story or place your own artwork. Auto layout can import Word text and pair it with JPEG or PNG images. The public templates have empty photo and masthead slots.
 4. Check Preflight before exporting. Empty image slots are omitted from the PDF.
 
-## Version 4 workflows
+## Version 5 production desk
+
+1. In **Stories**, submit each article, revise it as needed and approve it. Save copy before closing. Pagination appends one lead per new page in submission order. It fits the headline, generates folios and links up to 64 pages per article. Review short final pages manually. Existing layouts are preserved.
+2. **Editions** duplicates a local issue into a new draft tab and reserves unplaced bookings whose date exactly matches the issue. Place artwork separately. Duplicating carries over bookings. Reconcile them before billing. Lock approved pages here. Changes to issue-wide settings and linked stories can still affect appearance.
+3. In **Composition**, fit text, reduce single-line breaks and opt into hanging opening quotes. Widow and orphan handling is heuristic for plain text. Use the Photo contour wrap on unrotated ellipse or polygon photos. It estimates the occupied width in horizontal strips.
+4. Import your own UTF-8 dictionary. A unique one-grapheme difference may yield a suggestion. For legacy copy, supply a JSON object with the exact `font` name, `source` description and `pairs` object mapping source sequences to Unicode strings. Verify the source and the results yourself. The converter matches longest sequences first and stops on unknown non-space characters. It cannot infer contextual reorderings.
+5. Choose your press ICC and sheet settings in **Export PDF**. The **Press room** tab exports the layout warning report, CMYK TIFF sheets or screened 1-bit TIFF separations into a new folder. Use 300, 600, 1200 or 2400 dpi and 0–4 pixels of trapping on the screened output. Verify the manifest, dots, orientation, screen angles and polarity with the printer. The manifest is written after plate counts pass. Discard partial jobs. High resolutions can require gigabytes of temporary space.
+6. Set output channel scales for pre-separated Adobe CMYK JPEGs under **Keep CMYK JPEG channels**. Inspect with Soft proof. The ordinary editing view shows the original. Preview each plate and check the total ink map for photos and overlapping inks. The saved report flags individual process colours and layout risks. It cannot certify the finished PDF.
+7. Save a 1080 × 1350 trimmed proof of the current page for Instagram. Studio exports a local HTML website or flipbook. No external post is made.
+
+## Scripting and performance
+
+Run trusted plugins outside the editor with Node 24. A plugin runs with the permissions of your account. Review its source first. Folio never loads executable scripts from issue files.
+
+```sh
+node plugin-runner.cjs docs/Sample.newspaper draft.newspaper plugins/headlines.mjs
+```
+
+An ES module exports `apiVersion = 1` and a default function receiving `{doc, frames, id, log}`. It can return a new issue or edit the in-memory document. Pass multiple plugins to run them in order. The runner validates frame links, guards sealed pages and writes a new file exclusively. Open the result and preflight it before production.
+
+Run `node load-test.cjs` with the same prerequisites as the desktop tests to open 48 copies of the sample front page and navigate to the last one. This is a synthetic test without a full-resolution photo library. It also creates the guide screenshot for page 14.
+
+## Other workflows
 
 - **New tab** keeps the current document open while you open another issue. **Versions** lists local snapshots across documents. Restoring creates a new unsaved tab. Older automatic snapshots outside the latest 40 entries are removed. Manual snapshots persist in the application data directory and may contain private copy or photos.
-- Shift-click frames and use **Transform** for alignment, spacing and grouping. Grouping supports translation. Rotation and resizing operate on individual frames. Text wrap uses the unrotated bounding box.
+- Shift-click frames and use **Transform** for alignment, spacing and grouping. Grouping supports translation. Rotation and resizing operate on individual frames. Rotated photo wrap uses its unrotated bounding box.
 - In **Studio → Language** supply approved words and optional breaks, for example `news|paper`. Write house corrections one per line as `original => suggestion`. Flags assist review and do not replace a professional Manipuri spellchecker or grammar engine. English hyphenation uses the ISC-licensed hyphen package. SHREE frames are excluded.
 - **Studio → Customers** stores the client list and posted insertions on this computer or in a chosen trusted shared folder. The folder uses a separate Folio-sales.json file and exclusive write lock. Restrict access to authorised staff. Posting updates matching issue and booking IDs. Changes to issue identity and deletions require manual reconciliation.
 - **Studio → Recipes** accepts a JSON array of up to 50 actions. See the [example](docs/fit-headlines.json). Supported actions are `fit`, `rotate` with `degrees`, `label` or `style` with `name`, and `replace` with `find` and `with`. Filter using `kind` and `label`. Add `"scope":"issue"` to act across pages. This restricted scripting format does not load executable plugins.
@@ -35,13 +57,20 @@ The editor also includes find and replace across an edition, automatic continuat
 - Tesseract OCR needs the appropriate language files. The English OCR test used a synthetic image. Bengali text recognition and InDesign interoperability still require human review.
 - Spot names and overprint apply to process-backed solid boxes and rules. Verify plates separately. Use direct CMYK mode only with pre-separated, orientation-corrected Adobe CMYK JPEGs. Other photos follow the RGB conversion pipeline.
 - IDML support exchanges basic page geometry, text, links, RGB colours and embedded JPEG/PNG art. Imports append pages scaled to current trim. External image links, masters, effects, complex shapes and mixed character formatting need manual review. Test against your version of InDesign. HTML output is local and uses device fonts.
-- Automatic update checks are opt-in. Installation remains manual. The server requires Node.js 24, TLS credentials and per-user tokens.
+- Automatic checks and checksum-verified downloads are opt-in under Studio → Updates. Installation remains manual. The server requires Node.js 24, TLS credentials and per-user tokens.
 
 
-- Standard RGB PDF export runs locally. CMYK PDF/X-4, PDF/X-3 and plate previews require a current version of [64-bit Ghostscript 10](https://ghostscript.com/releases/gsdnld.html) installed under Program Files/gs. Select the printer's output ICC profile for each session. The bundled FOGRA39 coated profile is a demonstration default.
+- Standard RGB PDF export runs locally. CMYK PDF/X-4, PDF/X-1a, PDF/X-3 and plate previews require a current version of [64-bit Ghostscript 10](https://ghostscript.com/releases/gsdnld.html) installed under Program Files/gs. Select the printer's output ICC profile for each session. The bundled FOGRA39 coated profile is a demonstration default.
 - Unicode Bengali and Meetei Mayek fonts are included. Supply licensed SHREE-MAN7 fonts separately. The experimental converter covers a subset of Bengali-script legacy characters. Proof every conversion.
 - Open the same saved issue on each computer and enable Share. Use separate frames on a trusted file share with exclusive locking and atomic rename. Applying overlapping edits pauses sync. Save a separate copy and reconcile any conflicts. TextRank ranks headline phrases locally. Optional generative suggestions require Ollama and an installed model on localhost port 11434.
-- Linux tests and the [Windows Server 2025 workflow](https://github.com/pastemedia/Omega-Press/actions/runs/50723050728) passed. Licensed SHREE rendering, generative model output and physical printing require local verification. Check final PDF/X compliance independently before a press run.
+- See the [5.0 Windows Server 2025 tests](https://github.com/pastemedia/Omega-Press/actions/runs/50726478249). Licensed SHREE rendering, generative model output and physical printing require local verification. Check final PDF/X compliance independently before a press run.
+
+## Verification
+
+- Run `node press-test.cjs` after the build to check imposed trim, bleed, marks, signature ordering and JPEG ink scaling.
+- Run `node language-test.cjs` for synthetic mapping and language checks. These fixtures do not establish real SHREE font coverage.
+- Set `FOLIO_SQL_TEST=1` when running `node team-test.cjs` to include SQLite restart and revision replay.
+- Run `python verify-plates.py folder 15 20` with Pillow for single sheets without marks. Use actual sheet dimensions in inches for imposed jobs or omit both dimensions. The checker inspects TIFF headers and file counts. It does not validate screening.
 
 ## Build from source
 
@@ -49,7 +78,7 @@ Use Node.js 24, npm and Electron 39.2.3. Run `npm ci`, `npx tsc` and `npm run bu
 
 For Windows packaging on Linux, install NSIS 3.11, create the pro directory and extract the official Electron Windows x64 distribution under build/win after checking the release checksum. Run `node bundle.mjs` followed by `makensis setup.nsi`. The installer is written to pro/.
 
-Run `node team-test.cjs` with OpenSSL available for loopback tests of newsroom permissions and conflict handling. For smoke tests, extract the matching Linux x64 Electron distribution into build/linux, install Ghostscript 10 and create pro/. Run `npm test` in an isolated test environment. The automated test harness disables Chromium sandboxing for the test process, mocks file dialogs and writes test outputs under build/ and pro/. The stale-save test deliberately triggers a conflict. Run `python build/proguide.py` with ReportLab and Pillow installed after the tests to generate the illustrated guide.
+Run `node team-test.cjs` with OpenSSL available for loopback tests of newsroom permissions and conflict handling. For smoke tests, extract the matching Linux x64 Electron distribution into build/linux, install Ghostscript 10 and create pro/. Run `npm test` in an isolated test environment. The automated test harness disables Chromium sandboxing for the test process, mocks file dialogs and writes test outputs under build/ and pro/. The stale-save test deliberately triggers a conflict. Run `node load-test.cjs` and then `python build/proguide.py` with ReportLab and Pillow installed after the tests to generate the illustrated guide.
 
 ## License
 

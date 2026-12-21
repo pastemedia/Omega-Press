@@ -1,5 +1,5 @@
-Folio Press Pro 4.0 for Windows x64
+Folio Press Pro 5.0 for Windows x64
 
-Open multiple issues in tabs, inspect facing pages, restore snapshots to new tabs and compare an ICC soft proof. Shift-click frames to align or group them. Studio includes a shared customer register, language rules and reusable editing recipes. Live story lets editors work in different parts of an unformatted article.
+Production desk adds a story queue, linked pagination, draft editions, dated ad reservations and printable page controls. Press exports include PDF/X-1a, a preflight report, CMYK TIFF sheets, screened 1-bit TIFF test sets and social proofs. The optional HTTPS newsroom supports editorial roles and SQLite revision history.
 
-Back up issues before upgrading. The installer is unsigned and replaces earlier Pro builds. PDF import and press output require current Ghostscript 10 x64. Review legacy fonts, complex IDML layouts, separations and the final PDF with your printer.
+Back up projects before upgrading. This unsigned installer replaces earlier Pro builds. Press tools require current 64-bit Ghostscript 10. Supply your own newspaper ICC profile and verified legacy mappings. Validate PDFs and separations with your printer before plate exposure.
