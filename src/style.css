@@ -1256,3 +1256,35 @@ tr:first-child {
   border: 1px solid #8395a566;
   border-radius: 6px;
 }
+.mayek65 .scope65 {
+  border-left: 3px solid #109781;
+  padding: 4px 10px;
+  background: #10978112;
+}
+.mayek65 textarea:focus-visible {
+  outline: 2px solid #087865;
+  outline-offset: 1px;
+}
+.mayek65 button:disabled {
+  cursor: not-allowed;
+}
+.mayek65 nav button:focus-visible {
+  outline: 2px solid white;
+}
+@media (max-height: 800px) {
+  .mayek65 textarea {
+    height: 20vh;
+  }
+  .mayek65,
+  .mayek65 fieldset {
+    gap: 6px;
+  }
+}
+@media (max-width: 740px) {
+  .mayek65 .pair65 {
+    grid-template-columns: 1fr;
+  }
+  .mayek65 textarea {
+    height: 16vh;
+  }
+}

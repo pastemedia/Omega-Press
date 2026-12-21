@@ -1,5 +1,6 @@
 name: Test Windows build
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [verify/windows-v6.5.0]
@@ -24,16 +25,16 @@ jobs:
           npx tsc
           npm run build
           mkdir -p build/win pro
-          curl --retry 3 -fsSL https://github.com/electron/electron/releases/download/v39.2.3/electron-v39.2.3-win32-x64.zip -o build/windows.zip
-          echo 'd4365ad128bbdcb3df99dc4a0ad9de85c5e920903070a473b55377253b6c3fdd  build/windows.zip' | sha256sum -c -
+          curl --retry 3 -fsSL https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip -o build/windows.zip
+          echo '995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3  build/windows.zip' | sha256sum -c -
           unzip -q build/windows.zip -d build/win
           node bundle.mjs
           makensis setup.nsi
-          sha256sum pro/*.exe
+          (cd pro && sha256sum *.exe > installer.sha256)
       - uses: actions/upload-artifact@v4
         with:
           name: Test-installer
-          path: pro/*.exe
+          path: pro/
           retention-days: 7
   test:
     needs: package
@@ -55,6 +56,8 @@ jobs:
       - name: Install silently
         run: |
           $installer = Get-Item pro/FolioPress-Pro-6.5-x64.exe
+          $hash = (Get-Content pro/installer.sha256).Split(' ')[0]
+          if ((Get-FileHash $installer.FullName).Hash -ne $hash) { throw 'Installer checksum mismatch' }
           $result = Start-Process $installer.FullName -ArgumentList '/S' -Wait -PassThru
           if ($result.ExitCode -ne 0) { throw 'Installer failed' }
           $exe = "$env:LOCALAPPDATA\Programs\Folio Press Pro\FolioPress.exe"

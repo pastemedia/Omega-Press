@@ -77,6 +77,10 @@ const { _electron } = require("playwright-core"),
     assert.equal(await src.inputValue(), "City");
     await out.fill("Imphal");
     await btn("Remember correction");
+    await out.fill("");
+    await btn("Use saved correction");
+    await w.getByText("Matched a saved correction.").waitFor();
+    assert.equal(await out.inputValue(), "Imphal");
     await file("build/review65.txt");
     await btn("Save text");
     await w.getByText("Text saved", { exact: true }).waitFor();

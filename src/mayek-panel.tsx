@@ -101,9 +101,14 @@ export function MayekPanel({
   }
   function stop() {
     const r = rec.current;
-    if (r?.state === "recording") r.stop();
+    if (r?.state === "recording") {
+      if (alive.current) {
+        Busy(true);
+        Msg("Finishing recording…");
+      }
+      r.stop();
+    }
     r?.stream.getTracks().forEach((t) => t.stop());
-    Rec(false);
   }
   useEffect(() => {
     function notice(e: any) {
@@ -153,7 +158,8 @@ export function MayekPanel({
     const interval = area.current,
       lo = interval?.selectionStart || 0,
       hi = interval?.selectionEnd || 0;
-    const raw = hi > lo ? source.slice(lo, hi) : source;
+    const partial = hi > lo && (!remembered || canConvert);
+    const raw = partial ? source.slice(lo, hi) : source;
     work("Processing locally…", async () => {
       let response = memory.find((v) => v.mode === code && v.from === raw);
       let out = "",
@@ -165,7 +171,7 @@ export function MayekPanel({
         warning = r.warning || "";
       }
       if (!out.trim()) throw Error("No output. Review your source.");
-      B(hi > lo ? source.slice(0, lo) + out + source.slice(hi) : out);
+      B(partial ? source.slice(0, lo) + out + source.slice(hi) : out);
       return [
         response
           ? "Matched a saved correction."
@@ -193,6 +199,7 @@ export function MayekPanel({
           if (r.uncertain) flags.push(sec);
         }
       });
+      if (cancelled.current) return;
       if (!transcript) throw Error("No speech detected.");
       B((prev) => [prev, house(transcript, terms)].filter(Boolean).join("\n"));
       return (
@@ -204,9 +211,14 @@ export function MayekPanel({
     });
   }
   async function record() {
+    let stream: MediaStream | undefined;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!alive.current) {
+      cancelled.current = false;
+      Busy(true);
+      Msg("Waiting for microphone access…");
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!alive.current || cancelled.current) {
+        if (alive.current) Msg("Cancelled");
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -217,19 +229,39 @@ export function MayekPanel({
       const timer = setTimeout(() => stop(), 1800000);
       r.onstop = () => {
         clearTimeout(timer);
-        stream.getTracks().forEach((t) => t.stop());
+        r.stream.getTracks().forEach((t) => t.stop());
         Rec(false);
-        if (alive.current) transcribe(new Blob(chunks, { type: r.mimeType }));
+        if (!alive.current) return;
+        if (cancelled.current) {
+          Busy(false);
+          Msg("Cancelled");
+          return;
+        }
+        transcribe(new Blob(chunks, { type: r.mimeType }));
       };
       r.start(1000);
       Rec(true);
       Msg("Recording locally. Stop to transcribe.");
     } catch (e) {
+      Rec(false);
+      stream?.getTracks().forEach((t) => t.stop());
       stop();
       Msg("Microphone unavailable. Check Windows permissions or import audio.");
+    } finally {
+      Busy(false);
     }
   }
   const text = result || source;
+  const remembered = memory.some((v) => v.mode === code && v.from === source);
+  const canConvert = op === "translate" ? packs.script && packs.model : ready;
+  useEffect(() => {
+    AudioSet("");
+  }, [text, speaker, memory]);
+  useEffect(() => {
+    Preview(null);
+    Report("");
+  }, [doc, memory, target]);
+
   const language = (
     <label>
       Output script
@@ -262,7 +294,7 @@ export function MayekPanel({
       {input.editor && !input.legacy ? (
         <button
           className="primary"
-          disabled={!result.trim()}
+          disabled={recording || !result.trim()}
           onClick={() => apply(result)}
         >
           Use in story draft
@@ -276,7 +308,7 @@ export function MayekPanel({
           />
           <button
             className="primary"
-            disabled={!title.trim() || !result.trim()}
+            disabled={recording || !title.trim() || !result.trim()}
             onClick={() => {
               change({
                 ...doc,
@@ -299,7 +331,7 @@ export function MayekPanel({
         </>
       )}
       <button
-        disabled={!text.trim()}
+        disabled={recording || !text.trim()}
         onClick={() =>
           work("Saving…", async () =>
             (await api.output("txt", text)) ? "Text saved" : "Cancelled",
@@ -328,6 +360,15 @@ export function MayekPanel({
         ))}
       </nav>
       <fieldset disabled={busy}>
+        {["Copy", "Voice"].includes(tab) && !input.legacy && (
+          <small className="scope65">
+            {input.editor
+              ? input.start === 0 && input.end === input.original.length
+                ? "Whole story · Review the draft before applying it to the page."
+                : "Selected passage · Only the highlighted text will be replaced in the draft."
+              : "New story · Add a headline to send the reviewed text to the queue."}
+          </small>
+        )}
         {input.legacy && (
           <small>
             Legacy SHREE and Ratha text needs Unicode conversion first. Your
@@ -367,14 +408,15 @@ export function MayekPanel({
             </div>
             <div className="row">
               <button
-                disabled={
-                  !source.trim() ||
-                  !ready ||
-                  (op === "translate" && !(packs.model && packs.script))
-                }
+                className="primary"
+                disabled={!source.trim() || (!remembered && !canConvert)}
                 onClick={convert}
               >
-                {op === "translate" ? "Translate offline" : "Convert script"}
+                {remembered
+                  ? "Use saved correction"
+                  : op === "translate"
+                    ? "Translate offline"
+                    : "Convert script"}
               </button>
               <button
                 disabled={!result.trim()}
@@ -498,7 +540,7 @@ export function MayekPanel({
               >
                 Narrate
               </button>
-              {url && (
+              {url && audio && !recording && (
                 <>
                   <audio controls src={url} />
                   <button

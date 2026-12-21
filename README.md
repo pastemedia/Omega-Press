@@ -2,6 +2,8 @@
 
 Desktop newspaper layout for Windows 10 and 11 (x64). Compose 15 × 20 inch editions using a seven-column grid, reusable masters, linked text frames and editable photo areas.
 
+[Download Windows x64 installer](https://github.com/pastemedia/Omega-Press/releases/download/v6.5.0/FolioPress-Pro-6.5-x64.exe) · [Release notes and checksums](https://github.com/pastemedia/Omega-Press/releases/tag/v6.5.0)
+
 [User guide and comparison](docs/Guide.pdf) · [Starter issue](docs/Sample.newspaper) · [Image masthead template](docs/Masthead.newspaper)
 
 Open **Mayek AI → Packages** for optional offline English-to-Manipuri translation, script conversion, dictation and narration. See the [Mayek setup and editorial guide](docs/Mayek.md) for official packages, privacy, voice rights and proofing.
@@ -79,7 +81,7 @@ Run `node load-test.cjs` with the same prerequisites as the desktop tests to ope
 - Standard RGB PDF export runs locally. CMYK PDF/X-4, PDF/X-1a, PDF/X-3 and plate previews require a current version of [64-bit Ghostscript 10](https://ghostscript.com/releases/gsdnld.html) installed under Program Files/gs. Select the printer's output ICC profile for each session. The bundled FOGRA39 coated profile is a demonstration default.
 - Unicode Bengali and Meetei Mayek fonts are included. Supply licensed SHREE-MAN7 fonts separately. The experimental converter covers a subset of Bengali-script legacy characters. Proof every conversion.
 - Open the same saved issue on each computer and enable Share. Use separate frames on a trusted file share with exclusive locking and atomic rename. Applying overlapping edits pauses sync. Save a separate copy and reconcile any conflicts. TextRank ranks headline phrases locally. Optional generative suggestions require Ollama and an installed model on localhost port 11434.
-- See the [6.5 Windows Server 2025 tests](https://github.com/pastemedia/Omega-Press/actions/runs/50734524556). Licensed SHREE rendering, generative model output and physical printing require local verification. Check final PDF/X compliance independently before a press run.
+- See the [release builds and Windows Server 2025 tests](https://github.com/pastemedia/Omega-Press/actions/workflows/release.yml). Licensed SHREE rendering, generative model output and physical printing require local verification. Check final PDF/X compliance independently before a press run.
 
 ## Verification
 
@@ -94,7 +96,7 @@ Run `node load-test.cjs` with the same prerequisites as the desktop tests to ope
 
 ## Build from source
 
-Use Node.js 24, npm and Electron 39.2.3. Run `npm ci`, `npx tsc` and `npm run build`. Launch the app directory using the matching Electron binary.
+Use Node.js 24, npm and Electron 45.8.2. Run `npm ci`, `npx tsc` and `npm run build`. Launch the app directory using the matching Electron binary.
 
 For Windows packaging on Linux, install NSIS 3.11, create the pro directory and extract the official Electron Windows x64 distribution under build/win after checking the release checksum. Run `node bundle.mjs` followed by `makensis setup.nsi`. The installer is written to pro/.
 

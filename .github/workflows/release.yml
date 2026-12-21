@@ -7,35 +7,7 @@ permissions:
   contents: read
 jobs:
   windows:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Package Windows x64
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y nsis
-          npm ci
-          npx tsc
-          npm run build
-          mkdir -p build/win pro
-          curl --retry 3 -fsSL https://github.com/electron/electron/releases/download/v39.2.3/electron-v39.2.3-win32-x64.zip -o build/windows.zip
-          echo 'd4365ad128bbdcb3df99dc4a0ad9de85c5e920903070a473b55377253b6c3fdd  build/windows.zip' | sha256sum -c -
-          unzip -q build/windows.zip -d build/win
-          node bundle.mjs
-          makensis setup.nsi
-          cp docs/{Guide.pdf,Sample.newspaper,Masthead.newspaper} pro/
-          cd pro
-          sha256sum *.exe Guide.pdf *.newspaper > SHA256.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-package
-          path: pro/
+    uses: ./.github/workflows/windows-test.yml
   release:
     needs: windows
     if: github.ref == 'refs/tags/v6.5.0'
@@ -48,12 +20,15 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: windows-package
+          name: Test-installer
           path: pro
       - name: Publish verified release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          cp docs/{Guide.pdf,Mayek.md,Sample.newspaper,Masthead.newspaper} pro/
           cd pro
+          sha256sum -c installer.sha256
+          sha256sum *.exe *.newspaper Guide.pdf Mayek.md > SHA256.txt
           sha256sum -c SHA256.txt
-          gh release create v6.5.0 --verify-tag --title 'Folio Press Pro 6.5' --notes-file ../docs/notes.md *.exe *.newspaper Guide.pdf SHA256.txt
+          gh release create v6.5.0 --verify-tag --title 'Folio Press Pro 6.5' --notes-file ../docs/notes.md *.exe *.newspaper Guide.pdf Mayek.md SHA256.txt

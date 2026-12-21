@@ -124,12 +124,44 @@ const { _electron } = require("playwright-core"),
     });
     await w.getByText(/Transcript appended/).waitFor({ timeout: 90000 });
     assert(await label("Mayek result").inputValue());
+    await btn("Narrate");
+    await w
+      .getByRole("button", { name: "Save WAV" })
+      .waitFor({ timeout: 60000 });
+    await label("Mayek result").fill("Edited");
+    await w
+      .getByRole("button", { name: "Save WAV" })
+      .waitFor({ state: "hidden" });
+    await w.evaluate(() => {
+      const media = navigator.mediaDevices;
+      const get = media.getUserMedia.bind(media);
+      media.getUserMedia = async (options) => {
+        media.getUserMedia = get;
+        await new Promise((resolve) => {
+          window.resumeMic = resolve;
+        });
+        window.fakeStream = await get(options);
+        return window.fakeStream;
+      };
+    });
+    await btn("Record microphone");
+    await w
+      .locator(".mayek65")
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    await w.evaluate(() => window.resumeMic());
+    await w.getByText("Cancelled", { exact: true }).waitFor();
+    assert(
+      await w.evaluate(() =>
+        window.fakeStream.getTracks().every((t) => t.readyState === "ended"),
+      ),
+    );
     await btn("Record microphone");
     await w.getByText("Stop and transcribe").waitFor();
     await w.waitForTimeout(1550);
     await btn("Stop and transcribe");
     await w
-      .locator(".mayek65 fieldset:not([disabled])")
+      .getByText(/No speech detected|Transcript appended/)
       .waitFor({ timeout: 60000 });
     console.log(
       "UI recording",
