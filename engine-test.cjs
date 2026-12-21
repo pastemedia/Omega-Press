@@ -7,7 +7,11 @@ const { _electron } = require("playwright-core"),
     executablePath:
       process.env.FOLIO_BINARY || path.resolve("build/linux/electron"),
     args: process.env.FOLIO_BINARY
-      ? ["--user-data-dir=" + path.resolve("build/win-ai"), "--disable-gpu"]
+      ? [
+          "--use-fake-device-for-media-stream",
+          "--user-data-dir=" + path.resolve("build/win-ai-" + process.pid),
+          "--disable-gpu",
+        ]
       : [
           "--no-sandbox",
           "--use-fake-device-for-media-stream",
@@ -113,13 +117,11 @@ const { _electron } = require("playwright-core"),
     await w.locator(".modal").screenshot({ path: "build/mayek65.png" });
     await btn("Voice");
     await label("Mayek result").fill("");
-    await w
-      .locator(".mayek65 input[type=file]")
-      .setInputFiles({
-        name: "interview.wav",
-        mimeType: "audio/wav",
-        buffer: Buffer.from(wav, "base64"),
-      });
+    await w.locator(".mayek65 input[type=file]").setInputFiles({
+      name: "interview.wav",
+      mimeType: "audio/wav",
+      buffer: Buffer.from(wav, "base64"),
+    });
     await w.getByText(/Transcript appended/).waitFor({ timeout: 90000 });
     assert(await label("Mayek result").inputValue());
     await btn("Record microphone");
@@ -143,6 +145,28 @@ const { _electron } = require("playwright-core"),
         .readFileSync(path.join(folder, "Issue.m3u8"), "utf8")
         .includes("0002.wav"),
     );
+    await btn("Close");
+    await w
+      .locator(".main .frame[title=Article]")
+      .first()
+      .click({ force: true });
+    await btn("Mayek AI");
+    await label("Mayek result").fill("মণিপুর");
+    await btn("Use in story draft");
+    await btn("Apply text");
+    await hide();
+    await btn("Mayek AI");
+    await btn("Edition");
+    await btn("Prepare second edition");
+    await btn("Open converted draft");
+    await hide();
+    await w
+      .locator(".main .frame[title=Article]")
+      .first()
+      .click({ force: true });
+    await btn("Mayek AI");
+    assert.equal(await label("Mayek source").inputValue(), word.text);
+    console.log("Second edition OK");
     assert.deepEqual(errors, []);
     console.log("Panel and WAV playlist checks passed");
   } finally {

@@ -1,8 +1,12 @@
-# Omega Press · Folio Press Pro 6.0
+# Omega Press · Folio Press Pro 6.5
 
 Desktop newspaper layout for Windows 10 and 11 (x64). Compose 15 × 20 inch editions using a seven-column grid, reusable masters, linked text frames and editable photo areas.
 
 [User guide and comparison](docs/Guide.pdf) · [Starter issue](docs/Sample.newspaper) · [Image masthead template](docs/Masthead.newspaper)
+
+Open **Mayek AI → Packages** for optional offline English-to-Manipuri translation, script conversion, dictation and narration. See the [Mayek setup and editorial guide](docs/Mayek.md) for official packages, privacy, voice rights and proofing.
+
+![Mayek AI review in Folio Press](docs/mayek.png)
 
 Open **Publisher** with F6 to review assignments and deadlines, customise the workspace, prepare type and booking reports, configure test separations and export digital editions. Read the [newsroom setup](docs/Newsroom.md) and [draft connector instructions](docs/Connectors.md) before connecting external services.
 
@@ -75,7 +79,7 @@ Run `node load-test.cjs` with the same prerequisites as the desktop tests to ope
 - Standard RGB PDF export runs locally. CMYK PDF/X-4, PDF/X-1a, PDF/X-3 and plate previews require a current version of [64-bit Ghostscript 10](https://ghostscript.com/releases/gsdnld.html) installed under Program Files/gs. Select the printer's output ICC profile for each session. The bundled FOGRA39 coated profile is a demonstration default.
 - Unicode Bengali and Meetei Mayek fonts are included. Supply licensed SHREE-MAN7 fonts separately. The experimental converter covers a subset of Bengali-script legacy characters. Proof every conversion.
 - Open the same saved issue on each computer and enable Share. Use separate frames on a trusted file share with exclusive locking and atomic rename. Applying overlapping edits pauses sync. Save a separate copy and reconcile any conflicts. TextRank ranks headline phrases locally. Optional generative suggestions require Ollama and an installed model on localhost port 11434.
-- See the [6.0 Windows Server 2025 tests](https://github.com/pastemedia/Omega-Press/actions/runs/50729668335). Licensed SHREE rendering, generative model output and physical printing require local verification. Check final PDF/X compliance independently before a press run.
+- See the [6.5 Windows Server 2025 tests](https://github.com/pastemedia/Omega-Press/actions/runs/50734524556). Licensed SHREE rendering, generative model output and physical printing require local verification. Check final PDF/X compliance independently before a press run.
 
 ## Verification
 
