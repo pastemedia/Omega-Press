@@ -344,9 +344,14 @@ async function press(bytes, icc, preview, options = {}) {
       const folder = fs.mkdtempSync(
         path.resolve(options.destination, "Folio-"),
       );
-      const target = path.join(folder, "sheet-%03d.tif");
+      const { settings, screen } = require("./screen.cjs");
+      const custom = options.composite ? null : settings(options.screen, dpi);
+      const source = file("planes");
+      if (custom) fs.mkdirSync(source);
+      const target = path.join(custom ? source : folder, "sheet-%03d.tif");
       await gs([
-        "-sDEVICE=" + device,
+        "-sDEVICE=" + (custom ? "tiffsep" : device),
+        ...(custom ? ["-sCompression=none"] : []),
         "-r" + dpi,
         "-dMaxBitmap=64000000",
         ...(options.composite
@@ -355,6 +360,7 @@ async function press(bytes, icc, preview, options = {}) {
         "-sOutputFile=" + target,
         "out.pdf",
       ]);
+      if (custom) await screen(source, folder, custom, dpi);
       const files = fs.readdirSync(folder).filter((f) => f.endsWith(".tif"));
       const count = (
         await PDFDocument.load(fs.readFileSync(file("out.pdf")))
@@ -374,6 +380,7 @@ async function press(bytes, icc, preview, options = {}) {
         JSON.stringify(
           {
             device,
+            screen: custom,
             dpi,
             trap: options.composite ? 0 : trap,
             condition,

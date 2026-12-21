@@ -38,7 +38,7 @@ export function typography(f: Frame, d?: Issue) {
           ? ("balance" as const)
           : ("auto" as const),
     lineBreak: f.strictBreak ? ("strict" as const) : ("auto" as const),
-    fontKerning: "normal" as const,
+    fontKerning: f.kern === false ? ("none" as const) : ("normal" as const),
     color: f.ink,
     whiteSpace: "pre-wrap" as const,
     overflowWrap: "anywhere" as const,
@@ -65,6 +65,7 @@ function fit(
   root: Frame,
   d: Issue,
 ) {
+  probe.classList.toggle("drop6", !!root.drop && !offset);
   probe.style.width = width + "px";
   function fits(n: number) {
     if (root.marks?.length) decorate(probe, value.slice(0, n), offset, root, d);

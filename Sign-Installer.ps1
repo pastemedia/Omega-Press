@@ -7,8 +7,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $cert = Get-Item "Cert:\CurrentUser\My\$Thumbprint"
 if (-not $cert.HasPrivateKey) { throw 'Certificate has no accessible private key' }
-$inputFile = Join-Path $PSScriptRoot 'pro\FolioPress-Pro-5.0-x64.exe'
-$outputFile = Join-Path $PSScriptRoot 'pro\FolioPress-Pro-5.0-x64-signed.exe'
+$inputFile = Join-Path $PSScriptRoot 'pro\FolioPress-Pro-6.0-x64.exe'
+$outputFile = Join-Path $PSScriptRoot 'pro\FolioPress-Pro-6.0-x64-signed.exe'
 if (Test-Path $outputFile) { throw 'Move the previous signed installer before signing again' }
 Copy-Item -LiteralPath $inputFile -Destination $outputFile
 & signtool.exe sign /sha1 $Thumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 $outputFile

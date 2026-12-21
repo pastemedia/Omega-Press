@@ -23,6 +23,7 @@ async function impose(
   {
     bleed = 0,
     marks = false,
+    controls = false,
     book = false,
     width = 1080,
     height = 1440,
@@ -80,6 +81,47 @@ async function impose(
           line(a + s * (b + 3), d, a + s * (b + 15), d);
           line(a, d + t * (b + 3), a, d + t * (b + 15));
         }
+      if (controls) {
+        const palette = [
+          [1, 0, 0, 0],
+          [0, 1, 0, 0],
+          [0, 0, 1, 0],
+          [0, 0, 0, 1],
+          [1, 1, 0, 0],
+          [0, 1, 1, 0],
+          [1, 0, 1, 0],
+        ];
+        for (let j = 0; j < palette.length; j++)
+          for (let k = 0; k < 3; k++)
+            sheet.drawRectangle({
+              x: margin + w / 2 - 130 + (j * 3 + k) * 10,
+              y: 4,
+              width: 10,
+              height: 10,
+              color: cmyk(...palette[j].map((v) => (v * (k + 1)) / 3)),
+            });
+        const reg = cmyk(1, 1, 1, 1);
+        for (const x of [9, w + 2 * margin - 9])
+          for (const y of [margin + height / 4, margin + height * 0.75]) {
+            sheet.drawCircle({
+              x,
+              y,
+              size: 4,
+              borderColor: reg,
+              borderWidth: 0.35,
+            });
+            for (const [u, v] of [
+              [7, 0],
+              [0, 7],
+            ])
+              sheet.drawLine({
+                start: { x: x - u, y: y - v },
+                end: { x: x + u, y: y + v },
+                color: reg,
+                thickness: 0.35,
+              });
+          }
+      }
       if (book)
         for (const y of [0, height]) {
           const t = y ? 1 : -1;

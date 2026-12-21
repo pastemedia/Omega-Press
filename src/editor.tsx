@@ -176,8 +176,14 @@ import {
 } from "./studio";
 import { ObjectTools, GridRows, Cells, clipping, ProofCopy } from "./workbench";
 import { composeRun } from "./language";
+import { Suite } from "./suite";
 import { Desk } from "./desk";
 function App() {
+  const [dark, Dark] = state(localStorage.palette6 === "dark");
+  useEffect(() => {
+    document.body.classList.toggle("night6", dark);
+    localStorage.palette6 = dark ? "dark" : "light";
+  }, [dark]);
   const [spread, Spread] = state(false),
     [extra, Extra] = state<string[]>([]),
     [proof, Proof] = state("");
@@ -260,6 +266,10 @@ function App() {
     if (!(await api.discard())) return;
     const result = await api.team(url, token);
     reset(result.doc, "Team connected");
+    if (result.resumed) {
+      Q(true);
+      api.dirty(true);
+    }
     Team(result.role);
     Live(true);
   }
@@ -271,94 +281,90 @@ function App() {
     if (!live || (modal && !streaming) || inline) return;
     let cancelled = false,
       running = false;
-    const timer = setInterval(
-      async () => {
+    const tick = async () => {
+      if (
+        running ||
+        dragging.current ||
+        (!streaming && document.activeElement?.matches("input,textarea,select"))
+      )
+        return;
+      running = true;
+      try {
+        const result = await (team ? api.teamSync : api.sync)(serialize(doc));
         if (
-          running ||
+          cancelled ||
+          last.current !== doc ||
           dragging.current ||
           (!streaming &&
             document.activeElement?.matches("input,textarea,select"))
         )
           return;
-        running = true;
-        try {
-          const result = await (team ? api.teamSync : api.sync)(serialize(doc));
-          if (
-            cancelled ||
-            last.current !== doc ||
-            dragging.current ||
-            (!streaming &&
-              document.activeElement?.matches("input,textarea,select"))
-          )
-            return;
-          if (result.busy) {
-            U("Shared issue busy · retrying");
-            return;
-          }
-          if (result.doc) {
-            validate(result.doc);
-            const pos = result.doc.pages.findIndex((q: Page) => q.id === p.id);
-            undo.current = [];
-            redo.current = [];
-            if (streaming) {
-              const remote = result.doc.pages
-                .flatMap((q: Page) => q.frames)
-                .find((a: Frame) => a.id === source?.id);
-              if (!remote || remote.marks?.length || remote.font !== draftFont)
-                throw Error(
-                  "Story formatting changed. Save a copy before rejoining.",
-                );
-              if (remote.text !== draft) {
-                const el = refBox.current,
-                  start = el?.selectionStart || 0,
-                  end = el?.selectionEnd || 0;
-                const shift = remote.text.length - draft.length;
-                T(remote.text);
-                requestAnimationFrame(() =>
-                  el?.setSelectionRange(
-                    Math.max(0, start + shift),
-                    Math.max(0, end + shift),
-                  ),
-                );
-              }
-            }
-            D(result.doc);
-            P(Math.max(0, pos));
-            await (team ? api.teamAck : api.ack)(result.hash);
-          }
-          if (last.current === doc || last.current === result.doc) {
-            Q(false);
-            api.dirty(false);
-            U("Shared issue synced");
-          }
-        } catch (e) {
-          if (!cancelled) {
-            if (
-              team &&
-              /fetch failed|timeout|network|aborted/i.test(String(e))
-            ) {
-              U("Offline · saved edits will retry automatically");
-              return;
-            }
-            Live(false);
-            StorySync(false);
-            if (team) {
-              Team("");
-              api.team("");
-            }
-            saveAs.current = true;
-            U("Sync paused");
-            alert("Sync paused. " + String(e));
-          }
-        } finally {
-          running = false;
+        if (result.busy) {
+          U("Shared issue busy · retrying");
+          return;
         }
-      },
-      streaming ? 850 : team ? 1100 : 1600,
-    );
+        if (result.doc) {
+          validate(result.doc);
+          const pos = result.doc.pages.findIndex((q: Page) => q.id === p.id);
+          undo.current = [];
+          redo.current = [];
+          if (streaming) {
+            const remote = result.doc.pages
+              .flatMap((q: Page) => q.frames)
+              .find((a: Frame) => a.id === source?.id);
+            if (!remote || remote.marks?.length || remote.font !== draftFont)
+              throw Error(
+                "Story formatting changed. Save a copy before rejoining.",
+              );
+            if (remote.text !== draft) {
+              const el = refBox.current,
+                start = el?.selectionStart || 0,
+                end = el?.selectionEnd || 0;
+              const shift = remote.text.length - draft.length;
+              T(remote.text);
+              requestAnimationFrame(() =>
+                el?.setSelectionRange(
+                  Math.max(0, start + shift),
+                  Math.max(0, end + shift),
+                ),
+              );
+            }
+          }
+          D(result.doc);
+          P(Math.max(0, pos));
+          await (team ? api.teamAck : api.ack)(result.hash);
+        }
+        if (last.current === doc || last.current === result.doc) {
+          Q(false);
+          api.dirty(false);
+          U("Shared issue synced");
+        }
+      } catch (e) {
+        if (!cancelled) {
+          if (team && /fetch failed|timeout|network|aborted/i.test(String(e))) {
+            U("Offline · retrying automatically");
+            return;
+          }
+          Live(false);
+          StorySync(false);
+          if (team) {
+            Team("");
+            api.team("");
+          }
+          saveAs.current = true;
+          U("Sync paused");
+          alert("Sync paused. " + String(e));
+        }
+      } finally {
+        running = false;
+      }
+    };
+    const timer = setInterval(tick, streaming ? 850 : team ? 1100 : 1600);
+    if (team) window.addEventListener("folio-revision", tick);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      window.removeEventListener("folio-revision", tick);
     };
   }, [live, modal, doc, pi, inline, team, streaming]);
   const index = Math.min(pi, doc.pages.length - 1),
@@ -790,6 +796,7 @@ function App() {
         output,
         {
           ...(isPreview ? {} : pressOptions),
+          screen: doc.screen,
           dpi: doc.rasterDpi,
           trap: doc.trap,
           bpc: doc.bpc,
@@ -1021,6 +1028,8 @@ function App() {
       el = e.currentTarget as HTMLElement;
     let pos: Partial<Frame> | undefined;
     const guides = [
+      ...(doc.guides6?.x || []),
+      ...p.frames.filter((b) => b !== a).flatMap((b) => [b.x, b.x + b.w]),
       doc.margin,
       W - doc.margin,
       ...Array.from({ length: doc.columns }, (_, i) => [
@@ -1029,6 +1038,7 @@ function App() {
       ]).flat(),
     ];
     const ys = [
+      ...(doc.guides6?.y || []),
       doc.margin,
       H - doc.margin,
       ...p.frames.filter((b) => b !== a).flatMap((b) => [b.y, b.y + b.h]),
@@ -1103,6 +1113,11 @@ function App() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (inline) return;
+      if (!modal && e.key === (localStorage.suiteKey || "F6")) {
+        e.preventDefault();
+        M("Publisher");
+        return;
+      }
       if (!modal && e.key === "F4") {
         e.preventDefault();
         Focus((v) => !v);
@@ -1200,6 +1215,21 @@ function App() {
         }
         onPointerDown={editing ? () => S("") : undefined}
       >
+        {editing &&
+          (["x", "y"] as const).flatMap(
+            (axis) =>
+              doc.guides6?.[axis].map((n, i) => (
+                <i
+                  className="line6"
+                  key={axis + i}
+                  style={
+                    axis === "x"
+                      ? { left: n, height: H, width: 1 }
+                      : { top: n, width: W, height: 1 }
+                  }
+                />
+              )) || [],
+          )}
         {q.frames.map((a) => {
           const selected = editing && a === f;
           const print = mode === "output";
@@ -1250,6 +1280,9 @@ function App() {
                   : undefined
               }
               style={{
+                opacity: a.opacity ?? 1,
+                mixBlendMode: (a.blend || "normal") as any,
+                boxShadow: a.shadow ? "3px 4px 9px #0005" : undefined,
                 transform: a.rotation
                   ? "rotate(" + a.rotation + "deg)"
                   : undefined,
@@ -1339,12 +1372,13 @@ function App() {
                     key={i}
                     lang={lang(a)}
                     className={
-                      (a.black ??
+                      (layout.roots[a.id]?.drop && !offset ? "drop6 " : "") +
+                      ((a.black ??
                       ((["Article", "Text", "Continuation"].includes(a.label) &&
                         a.ink === base.ink) ||
                         (doc.blackNeutrals && neutral(a.ink))))
                         ? "kbody"
-                        : ""
+                        : "")
                     }
                     style={{
                       ...typography(a, doc),
@@ -1536,7 +1570,7 @@ function App() {
       <main className={focus ? "focus" : ""}>
         <nav>
           <div className="brand">
-            <Newspaper size={23} /> Folio Press <em>PRO 5.0</em>
+            <Newspaper size={23} /> Folio Press <em>PRO 6.0</em>
           </div>
           <Btn
             icon={FilePlus2}
@@ -1618,6 +1652,7 @@ function App() {
           </button>
           <button onClick={() => switchIssue(id())}>＋ New tab</button>
           <span className="grow" />
+          <button onClick={() => M("Publisher")}>Publisher</button>
           <button onClick={() => M("Production desk")}>Production desk</button>
           <button onClick={() => M("Versions")}>Versions</button>
           <button
@@ -1828,7 +1863,27 @@ function App() {
               {!preview &&
                 [Math.ceil((W * (mate ? 2 : 1)) / 96), Math.ceil(H / 96)].map(
                   (n, i) => (
-                    <div className={"ruler r" + i} key={i}>
+                    <div
+                      className={"ruler r" + i}
+                      key={i}
+                      title="Click to add a snapping guide"
+                      onClick={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect(),
+                          axis = i ? "y" : "x",
+                          g = doc.guides6 || { x: [], y: [] };
+                        const n = Math.round(
+                          (i ? e.clientY - rect.top : e.clientX - rect.left) /
+                            viewScale,
+                        );
+                        change({
+                          ...doc,
+                          guides6: {
+                            ...g,
+                            [axis]: [...g[axis], n % (i ? H : W)],
+                          },
+                        });
+                      }}
+                    >
                       {Array.from({ length: n }, (_, j) => (
                         <span key={j}>{j}</span>
                       ))}
@@ -2550,6 +2605,28 @@ function App() {
               </small>
               <img className="proof4" src={proof} />
             </>
+          )}
+          {modal === "Publisher" && (
+            <Suite
+              {...{
+                doc,
+                index,
+                change,
+                select,
+                api,
+                warnings,
+                profile,
+                exportPDF,
+                f,
+                patch,
+                team,
+                dark,
+                Dark,
+                PanelsSet,
+                M,
+                installed,
+              }}
+            />
           )}
           {modal === "Production desk" && (
             <Desk

@@ -28,7 +28,7 @@ function valid(d) {
   )
     throw Error("Invalid issue");
 }
-function serve({ cert, key, file, users, database }) {
+function serve({ cert, key, file, users, database, store: external, portal }) {
   valid(JSON.parse(fs.readFileSync(file, "utf8")));
   if (
     !users.length ||
@@ -40,13 +40,40 @@ function serve({ cert, key, file, users, database }) {
     )
   )
     throw Error("Configure newsroom users with token hashes");
-  const store = database
-    ? require("./ledger.cjs").ledger(
-        database,
-        JSON.parse(fs.readFileSync(file)),
-      )
-    : null;
+  const store =
+    external ??
+    (database
+      ? require("./ledger.cjs").ledger(
+          database,
+          JSON.parse(fs.readFileSync(file)),
+        )
+      : null);
   const read = () => (store ? store.read() : fs.readFileSync(file));
+  let writing = false;
+  async function publish(data, author, expect) {
+    if (writing) return 412;
+    const current = read();
+    if (expect !== undefined && expect !== '"' + digest(current) + '"')
+      return 412;
+    const next = JSON.parse(data);
+    valid(next);
+    if (data.length > limit) return 413;
+    if (!allowed(author.role, JSON.parse(current), next)) return 403;
+    writing = true;
+    try {
+      if (store) await store.save(next, author.name);
+      else {
+        fs.writeFileSync(file + ".tmp", data, { mode: 0o600 });
+        fs.copyFileSync(file, file + ".bak");
+        fs.renameSync(file + ".tmp", file);
+      }
+      server.emit("saved");
+      console.log(new Date().toISOString(), author.name, "saved");
+      return 204;
+    } finally {
+      writing = false;
+    }
+  }
   const server = https.createServer(
     {
       cert: fs.readFileSync(cert),
@@ -62,6 +89,15 @@ function serve({ cert, key, file, users, database }) {
         res.end(body);
       };
       try {
+        if (portal && req.url === "/report" && req.method === "GET") {
+          res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Content-Security-Policy":
+              "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'",
+          });
+          return res.end(portal);
+        }
         const token = req.headers.authorization || "";
         const user = users.find(
           (u) =>
@@ -72,12 +108,46 @@ function serve({ cert, key, file, users, database }) {
             ),
         );
         if (!user) return send(401);
+        if (
+          portal &&
+          req.method === "POST" &&
+          req.url === "/submit" &&
+          ["chief", "reporter", "editor", "sub-editor"].includes(user.role)
+        ) {
+          let size = 0;
+          const parts = [];
+          for await (const chunk of req) {
+            if ((size += chunk.length) > 1000000) return send(413);
+            parts.push(chunk);
+          }
+          const { title, body } = JSON.parse(Buffer.concat(parts));
+          if (
+            typeof title !== "string" ||
+            !title.trim() ||
+            title.length > 300 ||
+            typeof body !== "string" ||
+            !body.trim() ||
+            body.length > 200000
+          )
+            return send(400);
+          const next = JSON.parse(read());
+          (next.queue ??= []).push({
+            id: crypto.randomUUID(),
+            author: user.name,
+            state: "Review",
+            title,
+            body,
+          });
+          return send(await publish(Buffer.from(JSON.stringify(next)), user));
+        }
+        if (user.submitOnly) return send(403);
         if (req.url !== "/issue") return send(404);
         if (req.method === "GET") {
           const data = read(),
             rev = digest(data);
           res.setHeader("ETag", '"' + rev + '"');
           res.setHeader("X-Folio-Role", user.role);
+          if (portal) res.setHeader("X-Folio-Events", "1");
           return req.headers["if-none-match"] === '"' + rev + '"'
             ? send(304)
             : send(200, data);
@@ -105,20 +175,8 @@ function serve({ cert, key, file, users, database }) {
             ))
         )
           return send(400);
-        valid(next);
-        const current = read();
-        // Atomic compare and swap for this server process. Use one server per dedicated file.
-        if (req.headers["if-match"] !== '"' + digest(current) + '"')
-          return send(412);
-        if (!allowed(user.role, JSON.parse(current), next)) return send(403);
-        if (store) store.save(next, user.name);
-        else {
-          fs.writeFileSync(file + ".tmp", data, { mode: 0o600 });
-          fs.copyFileSync(file, file + ".bak");
-          fs.renameSync(file + ".tmp", file);
-        }
-        console.log(new Date().toISOString(), user.name, "saved");
-        return send(204);
+        if (!req.headers["if-match"]) return send(412);
+        return send(await publish(data, user, req.headers["if-match"]));
       } catch {
         return send(400);
       }
@@ -127,7 +185,7 @@ function serve({ cert, key, file, users, database }) {
   server.on("close", () => store?.close());
   return server;
 }
-function client(address, token) {
+function client(address, token, notify) {
   const url = new URL(address);
   if (
     url.protocol !== "https:" ||
@@ -138,7 +196,25 @@ function client(address, token) {
     token.length < 32
   )
     throw Error("Enter an HTTPS server origin and access token.");
-  let snapshot, etag, pending, role;
+  let snapshot,
+    etag,
+    pending,
+    role,
+    socket,
+    retry,
+    closed = false;
+  function watch() {
+    if (closed || !notify || !globalThis.WebSocket) return;
+    socket = new WebSocket("wss://" + url.host + "/events");
+    socket.onopen = () => socket.send(token);
+    socket.onmessage = (e) => {
+      if (e.data === "changed") notify();
+    };
+    socket.onerror = () => {};
+    socket.onclose = () => {
+      if (!closed) retry = setTimeout(watch, 10000);
+    };
+  }
   async function request(method, headers = {}, body = undefined) {
     const response = await fetch(url.origin + "/issue", {
       method,
@@ -154,6 +230,14 @@ function client(address, token) {
     return response;
   }
   return {
+    base() {
+      return snapshot;
+    },
+    close() {
+      closed = true;
+      clearTimeout(retry);
+      socket?.close();
+    },
     async open() {
       const r = await request("GET");
       role = r.headers.get("X-Folio-Role");
@@ -162,6 +246,7 @@ function client(address, token) {
       valid(snapshot);
       if (!etag || !roles.includes(role))
         throw Error("Invalid newsroom response");
+      if (r.headers.get("X-Folio-Events") === "1") watch();
       return { doc: snapshot, role };
     },
     async sync(data) {

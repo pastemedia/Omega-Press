@@ -68,7 +68,7 @@ export function paper(d: Issue) {
   );
 }
 import { idml, readIDML } from "./interchange";
-function flip(d: Issue) {
+export function flip(d: Issue) {
   const html = paper(d);
   return html
     .replace(

@@ -52,6 +52,12 @@ export type Format = Partial<Style> & {
   underline?: boolean;
 };
 export type Frame = Style & {
+  drop?: boolean;
+  kern?: boolean;
+  opacity?: number;
+  blend?: string;
+  shadow?: boolean;
+  layer?: string;
   optical?: boolean;
   avoidSingles?: boolean;
   group?: string;
@@ -141,6 +147,9 @@ export type Booking = {
   frame?: string;
 };
 export type Issue = {
+  guides6?: { x: number[]; y: number[] };
+  presets?: Record<string, Partial<Frame>>;
+  screen?: typeof import("./copydesk").screenDefaults;
   rasterDpi?: number;
   trap?: number;
   queue?: {
@@ -149,6 +158,8 @@ export type Issue = {
     body: string;
     state: string;
     author: string;
+    deadline?: string;
+    category?: string;
   }[];
   dictionary?: string;
   rules?: string;
@@ -163,6 +174,7 @@ export type Issue = {
     bleed: number;
     book: boolean;
     marks: boolean;
+    controls?: boolean;
     signature?: number;
   };
   intent?: number;

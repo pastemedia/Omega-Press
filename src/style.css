@@ -1001,3 +1001,193 @@ tr:first-child {
   cursor: pointer;
   color: #155965;
 }
+.ruler {
+  cursor: crosshair;
+}
+.line6 {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  background: #06a8ca;
+}
+.drop6::first-letter {
+  float: left;
+  font-size: 2.15em;
+  font-weight: bold;
+  line-height: 0.96;
+  margin-right: 0.08em;
+}
+.modal:has(.suite6) {
+  width: min(810px, 94vw);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.modal:has(.suite6) > header {
+  padding: 0 20px;
+  height: 54px;
+}
+.suite6 {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  height: min(64vh, 635px);
+  border-top: 1px solid #dce3ea;
+}
+.rail6,
+.suite6 section,
+.pane6 {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: auto;
+  padding: 20px;
+  align-items: stretch;
+}
+.rail6 {
+  background: #182a40;
+  padding: 22px 10px;
+  gap: 5px;
+}
+.rail6 b {
+  color: #61dfc2;
+  letter-spacing: 0.13em;
+  font-size: 12px;
+  padding: 0 10px 18px;
+}
+.rail6 button {
+  background: transparent;
+  color: #dbe3ed;
+  text-align: left;
+  justify-content: start;
+  padding: 11px;
+  border: none;
+}
+.rail6 button[aria-pressed="true"],
+.rail6 button:hover {
+  background: #31536b;
+  color: white;
+}
+.suite6 section {
+  background: #f5f8fa;
+  padding: 23px 26px;
+}
+.suite6 section > * {
+  flex-shrink: 0;
+}
+.suite6 h2,
+.suite6 h3 {
+  margin: 0;
+  letter-spacing: -0.03em;
+}
+.suite6 small,
+.suite6 p {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.suite6 details,
+.pane6,
+.suite6 table {
+  background: white;
+  border: 1px solid #dbe5ec;
+  border-radius: 7px;
+  padding: 12px;
+  overflow: visible;
+}
+.suite6 summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.suite6 details[open] > * {
+  margin-bottom: 9px;
+}
+.suite6 textarea {
+  height: 95px;
+}
+.suite6 :is(input, select, textarea) {
+  width: 100%;
+  padding: 8px;
+}
+.suite6 input[type="checkbox"] {
+  width: auto;
+}
+.suite6 label {
+  min-width: 0;
+}
+.suite6 .row {
+  flex-wrap: wrap;
+}
+.suite6 .row label {
+  flex: 1;
+}
+.suite6 table {
+  font-size: 13px;
+  text-align: left;
+}
+.suite6 :is(td, th) {
+  padding: 6px;
+}
+.pages6 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 9px;
+}
+.pages6 button {
+  display: grid;
+  gap: 6px;
+  padding: 13px;
+  text-align: left;
+  justify-content: start;
+}
+.suite6 progress {
+  width: 100%;
+  accent-color: #00836e;
+}
+.suite6 [role="status"] {
+  padding: 10px;
+  background: #fff4da;
+  color: #6b4101;
+  margin: 0;
+}
+@media screen {
+  .night6
+    :is(
+      .modal,
+      .work,
+      .properties,
+      .pages,
+      .bar,
+      .commands,
+      .palette,
+      .workspace,
+      .panelTools,
+      footer,
+      .suite6 section,
+      .pane6,
+      .suite6 details,
+      .suite6 table,
+      .probox,
+      .modal header
+    ) {
+    background: #162235;
+    color: #e0e7ef;
+    border-color: #34465c;
+  }
+  .night6 .workspace {
+    background: #0e1624;
+  }
+  .night6 :is(button:not(.primary), select, input, textarea, .field) {
+    background: #243650;
+    color: #e0e7ef;
+    border-color: #42546b;
+  }
+  .night6 :is(label, small, summary, h3, .properties strong) {
+    color: #c1d2e7;
+  }
+  .night6 .rail6 button[aria-pressed="true"],
+  .night6 button:hover {
+    background: #365a71;
+  }
+  .night6 .sheet {
+    color: #202e43;
+  }
+}

@@ -3,6 +3,8 @@ contextBridge.exposeInMainWorld(
   "desktop",
   Object.fromEntries(
     [
+      "matches",
+      "moveDisplay",
       "rgbProfile",
       "salesLocation",
       "sales",
@@ -30,4 +32,8 @@ contextBridge.exposeInMainWorld(
       "discard",
     ].map((name) => [name, (...args) => ipcRenderer.invoke(name, ...args)]),
   ),
+);
+
+ipcRenderer.on("revision", () =>
+  window.dispatchEvent(new Event("folio-revision")),
 );

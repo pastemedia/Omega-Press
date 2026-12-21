@@ -50,30 +50,64 @@ const { _electron } = require("playwright-core"),
     const { randomUUID } = require("node:crypto");
     const d = JSON.parse(fs.readFileSync("docs/Sample.newspaper"));
     const sample = d.pages[0];
-    d.pages = Array.from({ length: 48 }, (_, i) => ({
+    const count = process.env.FOLIO_PHOTO_TEST ? 100 : 48;
+    d.pages = Array.from({ length: count }, (_, i) => ({
       ...sample,
       id: randomUUID(),
       label: "Sample " + (i + 1),
       frames: sample.frames.map((f) => ({ ...f, id: randomUUID(), next: "" })),
     }));
+    if (count === 100) {
+      for (let i = 0; i < count; i++) {
+        const key = "load" + i;
+        d.assets[key] = await w.evaluate((i) => {
+          const c = document.createElement("canvas");
+          c.width = 2400;
+          c.height = 1600;
+          const ctx = c.getContext("2d");
+          let v = i + 1;
+          for (let j = 0; j < 6000; j++) {
+            v = (v * 16807) % 2147483647;
+            ctx.fillStyle = "hsl(" + (v % 360) + " 55% 55%)";
+            ctx.fillRect(v % 2400, (v >> 8) % 1600, 50, 50);
+          }
+          ctx.font = "bold 120px serif";
+          ctx.fillStyle = "black";
+          ctx.fillText("Folio " + i, 250, 600);
+          return c.toDataURL("image/jpeg", 0.72);
+        }, i);
+        const photo = d.pages[i].frames.find((f) => f.kind === "Photo");
+        assert(photo);
+        Object.assign(photo, { photo: key, iw: 2400, ih: 1600 });
+      }
+    }
     fs.writeFileSync("build/large.newspaper", JSON.stringify(d));
     await file("build/large.newspaper");
     const start = Date.now();
     await w.keyboard.press("Control+o");
     await w
       .locator(".thumb")
-      .nth(47)
+      .nth(count - 1)
       .waitFor({ state: "attached", timeout: 90000 });
     const open = Date.now();
     await w.locator(".thumb").last().click();
-    await w.getByText("Page 48 of 48", { exact: true }).waitFor();
+    await w
+      .getByText("Page " + count + " of " + count, { exact: true })
+      .waitFor();
     const jump = Date.now();
+    if (count === 100)
+      await w
+        .locator(".main img")
+        .first()
+        .evaluate((img) => img.decode());
     await btn("Production desk");
     await btn("Press room");
-    await w.screenshot({ path: "build/desk5.png" });
+    await w.screenshot({
+      path: count === 100 ? "build/load100.png" : "build/desk5.png",
+    });
     console.log({
       pages: d.pages.length,
-      frames: 48 * sample.frames.length,
+      frames: count * sample.frames.length,
       openMs: open - start,
       jumpMs: jump - open,
     });

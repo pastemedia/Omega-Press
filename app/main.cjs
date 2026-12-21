@@ -150,18 +150,120 @@ app.whenReady().then(() => {
     current = pending;
     revision = pendingRevision;
   });
-  let room;
+  let room, queued;
   ipcMain.handle("team", async (_, url, token) => {
     if (!url) {
+      room?.close();
       room = null;
       return;
     }
-    const next = require("./newsroom.cjs").client(url, token);
+    const next = require("./newsroom.cjs").client(url, token, () => {
+      if (!win.isDestroyed()) win.webContents.send("revision");
+    });
     const result = await next.open();
+    const offline = path.join(
+      app.getPath("userData"),
+      "pending-" + digest(new URL(url).origin + " " + digest(token)) + ".json",
+    );
+    if (fs.existsSync(offline) && result.role !== "reader") {
+      try {
+        const { base, local } = JSON.parse(fs.readFileSync(offline, "utf8"));
+        if (
+          base.pages[0].id === result.doc.pages[0].id &&
+          dialog.showMessageBoxSync(win, {
+            type: "question",
+            message:
+              "Merge queued edits for " + base.title + " and resume sharing?",
+            buttons: ["Keep server copy", "Merge and sync"],
+            defaultId: 0,
+            cancelId: 0,
+          }) === 1
+        ) {
+          result.doc = merge(base, local, result.doc);
+          result.resumed = true;
+        } else checkpoint(JSON.stringify(local), "Offline copy");
+        fs.renameSync(offline, offline + ".previous");
+      } catch (e) {
+        next.close();
+        throw e;
+      }
+    }
+    queued = offline;
+    room?.close();
     room = next;
     return result;
   });
-  ipcMain.handle("teamSync", (_, data) => room.sync(data));
+  ipcMain.handle(
+    "matches",
+    (_, pattern, text) =>
+      new Promise((resolve, reject) => {
+        if (
+          typeof pattern !== "string" ||
+          pattern.length > 500 ||
+          typeof text !== "string" ||
+          text.length > 500000
+        )
+          throw Error("Shorten the pattern or story");
+        const w = new (require("node:worker_threads").Worker)(
+          path.join(__dirname, "matches.cjs"),
+          { workerData: { pattern, text } },
+        );
+        const timer = setTimeout(() => {
+          w.terminate();
+          reject(Error("Pattern took too long"));
+        }, 1800);
+        w.once("message", (r) => {
+          clearTimeout(timer);
+          if (r.error) reject(Error(r.error));
+          else resolve(r.found);
+        });
+        w.once("error", (e) => {
+          clearTimeout(timer);
+          reject(e);
+        });
+      }),
+  );
+  ipcMain.handle("moveDisplay", () => {
+    const { screen } = require("electron"),
+      all = screen.getAllDisplays();
+    if (all.length < 2) return false;
+    const i = all.findIndex(
+      (d) => d.id === screen.getDisplayMatching(win.getBounds()).id,
+    );
+    win.unmaximize();
+    win.setBounds(all[(i + 1) % all.length].workArea);
+    return true;
+  });
+  ipcMain.handle("teamSync", async (_, data) => {
+    const current = room,
+      target = queued;
+    try {
+      const result = await current.sync(data);
+      if (
+        current === room &&
+        !result.busy &&
+        !result.doc &&
+        fs.existsSync(target)
+      )
+        fs.unlinkSync(target);
+      return result;
+    } catch (e) {
+      if (
+        room === current &&
+        /fetch failed|timeout|network|aborted/i.test(String(e))
+      ) {
+        const local = JSON.parse(data),
+          base = current.base();
+        if (!equal(base, local)) {
+          fs.writeFileSync(target + ".tmp", JSON.stringify({ base, local }), {
+            mode: 0o600,
+          });
+          fs.renameSync(target + ".tmp", target);
+        } else if (fs.existsSync(target)) fs.unlinkSync(target);
+      }
+      throw e;
+    }
+  });
   ipcMain.handle("teamAck", (_, hash) => room.ack(hash));
   ipcMain.handle("sync", (_, data) => {
     if (!current || !snapshot) throw Error("Save the issue before sharing.");
