@@ -1,5 +1,5 @@
-Folio Press Pro 3.5 for Windows x64
+Folio Press Pro 4.0 for Windows x64
 
-Use F2 to type on the page, Enter to edit a linked story and F4 to focus on the layout. The Studio menu brings together custom sizes, drawing, ad bookings, import, mobile publishing, preflight and optional team editing.
+Open multiple issues in tabs, inspect facing pages, restore snapshots to new tabs and compare an ICC soft proof. Shift-click frames to align or group them. Studio includes a shared customer register, language rules and reusable editing recipes. Live story lets editors work in different parts of an unformatted article.
 
-Back up projects before upgrading. This unsigned build installs over earlier Pro versions. Use current Ghostscript 10 x64 for press output and PDF import. OCR needs Tesseract and matching language data. Review all legacy text, ink settings and separation proofs. The built-in inspection checks PDF structure. Validate the finished job independently before printing.
+Back up issues before upgrading. The installer is unsigned and replaces earlier Pro builds. PDF import and press output require current Ghostscript 10 x64. Review legacy fonts, complex IDML layouts, separations and the final PDF with your printer.
