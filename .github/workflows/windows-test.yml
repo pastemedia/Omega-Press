@@ -1,10 +1,42 @@
 name: Test Windows build
 on:
   workflow_dispatch:
+  push:
+    branches: [verify/windows-v2.1.0]
 permissions:
   contents: read
 jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build Windows package from the 2.1 sources
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y nsis
+          npm ci
+          npx tsc
+          npm run build
+          mkdir -p build/win pro
+          curl --retry 3 -fsSL https://github.com/electron/electron/releases/download/v39.2.3/electron-v39.2.3-win32-x64.zip -o build/windows.zip
+          echo 'd4365ad128bbdcb3df99dc4a0ad9de85c5e920903070a473b55377253b6c3fdd  build/windows.zip' | sha256sum -c -
+          unzip -q build/windows.zip -d build/win
+          node bundle.mjs
+          makensis setup.nsi
+          sha256sum pro/*.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Test-installer
+          path: pro/*.exe
+          retention-days: 7
   test:
+    needs: package
     runs-on: windows-2025
     timeout-minutes: 12
     steps:
@@ -14,18 +46,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Build installer
-        run: |
-          npm ci
-          npx tsc
-          npm run build
-          New-Item -ItemType Directory -Force build/win,pro
-          Invoke-WebRequest 'https://github.com/electron/electron/releases/download/v39.2.3/electron-v39.2.3-win32-x64.zip' -OutFile build/windows.zip
-          if ((Get-FileHash build/windows.zip).Hash -ne 'd4365ad128bbdcb3df99dc4a0ad9de85c5e920903070a473b55377253b6c3fdd') { throw 'Wrong runtime checksum' }
-          Expand-Archive build/windows.zip build/win
-          node bundle.mjs
-          choco install nsis -y --no-progress
-          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" setup.nsi
+      - uses: actions/download-artifact@v4
+        with:
+          name: Test-installer
+          path: pro
+      - name: Install test dependencies
+        run: npm ci --ignore-scripts
       - name: Install silently
         run: |
           $installer = Get-Item pro/FolioPress-Pro-2.1-x64.exe
@@ -36,6 +62,12 @@ jobs:
           $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FolioPressPro'
           if ($entry.DisplayVersion -ne '2.1.0') { throw 'Incorrect app version' }
           "FOLIO_BINARY=$exe" >> $env:GITHUB_ENV
+      - name: Compare installed binary and app files with the original package
+        shell: bash
+        run: |
+          manifest="$PWD/windows-payload.sha256"
+          cd "$(dirname "$(cygpath -u "$FOLIO_BINARY")")"
+          sha256sum -c "$manifest"
       - name: Launch installed application and exercise the editor
         run: node test.cjs
       - name: Verify and extract the Ghostscript 10.08.1 test runtime
@@ -57,7 +89,7 @@ jobs:
       - name: Check sizes and page counts
         if: always() && env.FOLIO_BINARY != ''
         run: |
-          node -e "const fs=require('fs'),assert=require('assert'),{PDFDocument}=require('pdf-lib');(async()=>{for(const [name,n] of [['pro/Sample.pdf',2],['build/Proof.pdf',1],['pro/Press-proof.pdf',2]]){const pdf=await PDFDocument.load(fs.readFileSync(name));assert.equal(pdf.getPageCount(),n);for(const page of pdf.getPages()){assert.equal(page.getWidth(),1080);assert.equal(page.getHeight(),1440)}console.log(name,n,'pages 15x20 inches')}})()"
+          node -e "const fs=require('fs'),assert=require('assert'),{PDFDocument}=require('pdf-lib');(async()=>{for(const [name,n] of [['pro/Sample.pdf',2],['build/Proof.pdf',1],['build/selection.pdf',1],['build/neutral.pdf',1],['pro/Press-proof.pdf',2]]){const pdf=await PDFDocument.load(fs.readFileSync(name));assert.equal(pdf.getPageCount(),n);for(const page of pdf.getPages()){assert.equal(page.getWidth(),1080);assert.equal(page.getHeight(),1440)}console.log(name,n,'pages 15x20 inches')}})()"
           node verify-print.cjs
       - name: Uninstall and verify cleanup
         if: always() && env.FOLIO_BINARY != ''
@@ -73,5 +105,6 @@ jobs:
           path: |
             build/screen.png
             build/black.png
+            build/ink*.png
             build/Proof.pdf
             pro/*.pdf
