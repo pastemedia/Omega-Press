@@ -34,13 +34,19 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Launch installed application and exercise the editor
         run: node test.cjs
-      - name: Install Ghostscript 10 for press tests
+      - name: Verify and extract the Ghostscript 10.08.1 test runtime
         if: always() && env.FOLIO_BINARY != ''
         run: |
-          if (!(Test-Path 'C:\Program Files\gs\gs10.*\bin\gswin64c.exe')) {
-            choco install ghostscript.app -y --no-progress
-          }
-          Get-ChildItem 'C:\Program Files\gs\gs10.*\bin\gswin64c.exe'
+          Invoke-WebRequest 'https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10081/gs10081w64.exe' -OutFile build/gs.exe
+          if ((Get-FileHash build/gs.exe).Hash -ne 'e661bfbbbbbd3935a5b6f26dd5e5856e3b1434288178a1132be1cdd5fc28adb8') { throw 'Wrong Ghostscript binary' }
+          7z x build/gs.exe -obuild/gs -y
+          if ($LASTEXITCODE -ne 0) { throw 'Ghostscript extraction failed' }
+          $cli = Get-ChildItem build/gs -Filter gswin64c.exe -Recurse | Select-Object -First 1
+          if (!$cli) { throw 'Could not locate Ghostscript' }
+          $dst = "$env:ProgramFiles\gs\gs10.08.1"
+          New-Item -ItemType Directory -Force $dst
+          Copy-Item "$($cli.Directory.Parent.FullName)\*" $dst -Recurse -Force
+          & "$dst\bin\gswin64c.exe" --version
       - name: Export PDF/X, preview plates and exercise newsroom controls
         if: always() && env.FOLIO_BINARY != ''
         run: node pro-test.cjs
@@ -48,6 +54,7 @@ jobs:
         if: always() && env.FOLIO_BINARY != ''
         run: |
           node -e "const fs=require('fs'),assert=require('assert'),{PDFDocument}=require('pdf-lib');(async()=>{for(const [name,n] of [['pro/Sample.pdf',2],['build/Proof.pdf',1],['pro/Press-proof.pdf',2]]){const pdf=await PDFDocument.load(fs.readFileSync(name));assert.equal(pdf.getPageCount(),n);for(const page of pdf.getPages()){assert.equal(page.getWidth(),1080);assert.equal(page.getHeight(),1440)}console.log(name,n,'pages 15x20 inches')}})()"
+          node verify-print.cjs
       - name: Uninstall and verify cleanup
         if: always() && env.FOLIO_BINARY != ''
         run: |
