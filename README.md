@@ -1,8 +1,10 @@
-# Omega Press · Folio Press Pro 2.0
+# Omega Press · Folio Press Pro 2.1
 
 Desktop newspaper layout for Windows 10 and 11 (x64). Compose 15 × 20 inch editions using a seven-column grid, reusable masters, linked text frames and editable photo areas.
 
-[Download the Windows installer](https://github.com/pastemedia/Omega-Press/releases/download/v2.0.0/FolioPress-Pro-2.0-x64.exe) · [User guide](https://github.com/pastemedia/Omega-Press/releases/download/v2.0.0/Guide.pdf) · [Release and checksums](https://github.com/pastemedia/Omega-Press/releases/tag/v2.0.0)
+[User guide and comparison](docs/Guide.pdf) · [Starter issue](docs/Sample.newspaper) · [Image masthead template](docs/Masthead.newspaper)
+
+Version 2.1 adds find and replace across an edition, automatic continuation labels, page reordering, linked story preservation, page-range export, a body line grid and optional export blocking. The total ink map uses 72 dpi separations and is a proofing aid. Review near-black conversion with the correct paper profile. The installer is unsigned.
 
 ![Folio Press Pro editor](docs/editor.png)
 
@@ -26,7 +28,7 @@ Use Node.js 24, npm and Electron 39.2.3. Run `npm ci`, `npx tsc` and `npm run bu
 
 For Windows packaging on Linux, install NSIS 3.11, create the pro directory and extract the official Electron Windows x64 distribution under build/win after checking the release checksum. Run `node bundle.mjs` followed by `makensis setup.nsi`. The installer is written to pro/.
 
-For smoke tests, extract the matching Linux x64 Electron distribution into build/linux, install Ghostscript 10 and create pro/. Run `npm test` in an isolated test environment. The automated test harness disables Chromium sandboxing for the test process, mocks file dialogs and writes test outputs under build/ and pro/. The stale-save test deliberately triggers a conflict. Run `python build/proguide.py` with ReportLab installed after the tests to generate the illustrated guide.
+For smoke tests, extract the matching Linux x64 Electron distribution into build/linux, install Ghostscript 10 and create pro/. Run `npm test` in an isolated test environment. The automated test harness disables Chromium sandboxing for the test process, mocks file dialogs and writes test outputs under build/ and pro/. The stale-save test deliberately triggers a conflict. Run `python build/proguide.py` with ReportLab and Pillow installed after the tests to generate the illustrated guide.
 
 ## License
 

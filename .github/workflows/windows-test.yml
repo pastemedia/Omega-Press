@@ -1,7 +1,6 @@
-name: Test published Windows installer
+name: Test Windows build
 on:
-  push:
-    branches: [verify/windows-v2.0.0]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -15,23 +14,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Verify release and install silently
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Build installer
         run: |
-          gh release download v2.0.0 -p '*.exe' -D build
-          $installer = Get-Item build/FolioPress-Pro-2.0-x64.exe
-          if ((Get-FileHash $installer.FullName).Hash -ne '3febffebee37eaaeac1cde7028ddedb45c7033960aa9e24c0267fbc3212acf26') { throw 'Wrong release binary' }
+          npm ci
+          npx tsc
+          npm run build
+          New-Item -ItemType Directory -Force build/win,pro
+          Invoke-WebRequest 'https://github.com/electron/electron/releases/download/v39.2.3/electron-v39.2.3-win32-x64.zip' -OutFile build/windows.zip
+          if ((Get-FileHash build/windows.zip).Hash -ne 'd4365ad128bbdcb3df99dc4a0ad9de85c5e920903070a473b55377253b6c3fdd') { throw 'Wrong runtime checksum' }
+          Expand-Archive build/windows.zip build/win
+          node bundle.mjs
+          choco install nsis -y --no-progress
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" setup.nsi
+      - name: Install silently
+        run: |
+          $installer = Get-Item pro/FolioPress-Pro-2.1-x64.exe
           $result = Start-Process $installer.FullName -ArgumentList '/S' -Wait -PassThru
           if ($result.ExitCode -ne 0) { throw 'Installer failed' }
           $exe = "$env:LOCALAPPDATA\Programs\Folio Press Pro\FolioPress.exe"
           (Get-Item $exe).VersionInfo | Format-List ProductName,ProductVersion
           $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FolioPressPro'
-          if ($entry.DisplayVersion -ne '2.0.0') { throw 'Incorrect app version' }
+          if ($entry.DisplayVersion -ne '2.1.0') { throw 'Incorrect app version' }
           "FOLIO_BINARY=$exe" >> $env:GITHUB_ENV
-          New-Item -ItemType Directory pro
-      - name: Install test dependencies
-        run: npm ci --ignore-scripts
       - name: Launch installed application and exercise the editor
         run: node test.cjs
       - name: Verify and extract the Ghostscript 10.08.1 test runtime

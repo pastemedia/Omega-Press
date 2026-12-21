@@ -1,12 +1,24 @@
 import { Issue, Frame } from "./model";
-export function typography(f: Frame) {
+export function neutral(ink: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(ink)) return false;
+  const rgb = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16));
+  return Math.max(...rgb) <= 52 && Math.max(...rgb) - Math.min(...rgb) <= 22;
+}
+export function spacing(f: Frame, d?: Issue) {
+  if (!d?.lineGrid || !["Text", "Continuation", "Article"].includes(f.label))
+    return 0;
+  const step = (d.lineGrid * 96) / 72;
+  return Math.ceil((f.size * 96) / 72 / step) * step;
+}
+export function typography(f: Frame, d?: Issue) {
+  const line = spacing(f, d);
   return {
     fontFamily:
       '"' +
       f.font.replace(/["\\]/g, "") +
       '", "Noto Serif Bengali", "Noto Sans Meetei Mayek", serif',
     fontSize: f.size + "pt",
-    lineHeight: f.leading,
+    lineHeight: line ? line + "px" : f.leading,
     fontWeight: f.bold ? 700 : 400,
     fontStyle: f.italic ? "italic" : "normal",
     textAlign: f.align as "left",
@@ -66,6 +78,7 @@ function fit(value: string, width: number, height: number) {
   return boundary;
 }
 export function compose(d: Issue) {
+  const jumps: Record<string, { from?: number; to?: number }> = {};
   const pieces: Record<string, Piece[]> = {},
     warnings: { page: number; id: string; msg: string }[] = [],
     roots: Record<string, Frame> = {},
@@ -89,7 +102,7 @@ export function compose(d: Issue) {
             ) *
               96) /
             root.crop;
-        if (dpi < 250)
+        if (dpi < (d.minimumDpi ?? 250))
           warnings.push({
             page: entry.page,
             id: root.id,
@@ -102,6 +115,7 @@ export function compose(d: Issue) {
       }
     }
     if (root.kind !== "Text" || linked.has(root.id)) continue;
+    let previous: number | undefined;
     let value = root.text,
       current: typeof entry | undefined = entry;
     while (current) {
@@ -113,85 +127,125 @@ export function compose(d: Issue) {
         .replaceAll("{{page}}", String(page + 1))
         .replaceAll("{{date}}", d.date)
         .replaceAll("{{edition}}", d.edition);
-      Object.assign(probe.style, typography(f));
+      Object.assign(probe.style, typography(f, d));
+      const dest = byId.get(f.next);
+      const from =
+        d.jumps && value && previous !== undefined && previous !== page
+          ? previous + 1
+          : undefined;
+      const to =
+        d.jumps && dest && dest.page !== page ? dest.page + 1 : undefined;
       const width = (f.w - f.border * 2 - (f.cols - 1) * d.gap) / f.cols;
       if (width < 12)
         warnings.push({ page, id: f.id, msg: "Columns too narrow" });
-      for (let i = 0; i < f.cols && value && width >= 12; i++) {
-        const left = i * (width + d.gap),
-          x = f.x + f.border + left;
-        const bottom = f.h - 2 * f.border;
-        const blocks = d.pages[page].frames.flatMap((a) => {
-          if (
-            a === f ||
-            !a.wrap ||
-            a.wrapMode === "none" ||
-            !(
-              a.kind === "Photo" ||
-              (a.label === "Caption" && f.label !== "Caption") ||
-              (a.wrapMode && ["Box", "Table"].includes(a.kind))
+      const startValue = value;
+      const fill = (reserve: boolean) => {
+        out.length = 0;
+        value = startValue;
+        for (let i = 0; i < f.cols && value && width >= 12; i++) {
+          const left = i * (width + d.gap),
+            x = f.x + f.border + left;
+          const topInset = from ? 26 : 0;
+          const bottom = Math.max(
+            topInset,
+            f.h - 2 * f.border - (reserve ? 26 : 0),
+          );
+          const blocks = d.pages[page].frames.flatMap((a) => {
+            if (
+              a === f ||
+              !a.wrap ||
+              a.wrapMode === "none" ||
+              !(
+                a.kind === "Photo" ||
+                (a.label === "Caption" && f.label !== "Caption") ||
+                (a.wrapMode && ["Box", "Table"].includes(a.kind))
+              )
             )
-          )
-            return [];
-          const pad = a.gutter ?? 6;
-          const l = a.x - x - pad,
-            r = l + a.w + pad * 2,
-            t = a.y - f.y - f.border - pad,
-            b = t + a.h + 2 * pad;
-          if (l >= width - 0.1 || r <= 0.1 || t >= bottom || b <= 0) return [];
-          return [
-            {
-              l,
-              r,
-              t: Math.max(t, 0),
-              b: Math.min(bottom, b),
-              mode: a.wrapMode || "jump",
-            },
-          ];
-        });
-        const edges = [
-          ...new Set([0, bottom, ...blocks.flatMap((a) => [a.t, a.b])]),
-        ].sort((a, b) => a - b);
-        const runs: number[][] = [];
-        for (let j = 1; j < edges.length; j++) {
-          const top = edges[j - 1],
-            end = edges[j];
-          let lanes = [[0, width]];
-          for (const a of blocks.filter((a) => a.t < end && a.b > top)) {
-            if (a.mode === "jump") {
-              lanes = [];
-              break;
+              return [];
+            const pad = a.gutter ?? 6;
+            const l = a.x - x - pad,
+              r = l + a.w + pad * 2,
+              t = a.y - f.y - f.border - pad,
+              b = t + a.h + 2 * pad;
+            if (l >= width - 0.1 || r <= 0.1 || t >= bottom || b <= topInset)
+              return [];
+            return [
+              {
+                l,
+                r,
+                t: Math.max(t, topInset),
+                b: Math.min(bottom, b),
+                mode: a.wrapMode || "jump",
+              },
+            ];
+          });
+          const edges = [
+            ...new Set([
+              topInset,
+              bottom,
+              ...blocks.flatMap((a) => [a.t, a.b]),
+            ]),
+          ].sort((a, b) => a - b);
+          const runs: number[][] = [];
+          for (let j = 1; j < edges.length; j++) {
+            const top = edges[j - 1],
+              end = edges[j];
+            let lanes = [[0, width]];
+            for (const a of blocks.filter((a) => a.t < end && a.b > top)) {
+              if (a.mode === "jump") {
+                lanes = [];
+                break;
+              }
+              lanes = lanes
+                .flatMap(([l, r]) => [
+                  ...(a.mode !== "right" ? [[l, Math.min(r, a.l)]] : []),
+                  ...(a.mode !== "left" ? [[Math.max(l, a.r), r]] : []),
+                ])
+                .filter(
+                  ([l, r]) =>
+                    r - l >= Math.min(width, Math.max(32, f.size * 3)),
+                );
             }
-            lanes = lanes
-              .flatMap(([l, r]) => [
-                ...(a.mode !== "right" ? [[l, Math.min(r, a.l)]] : []),
-                ...(a.mode !== "left" ? [[Math.max(l, a.r), r]] : []),
-              ])
-              .filter(
-                ([l, r]) => r - l >= Math.min(width, Math.max(32, f.size * 3)),
-              );
+            if (!lanes.length) continue;
+            const [l, r] = lanes.sort((a, b) => b[1] - b[0] - a[1] + a[0])[0];
+            const prev = runs.at(-1);
+            if (prev && prev[1] === top && prev[2] === l && prev[3] === r - l)
+              prev[1] = end;
+            else runs.push([top, end, l, r - l]);
           }
-          if (!lanes.length) continue;
-          const [l, r] = lanes.sort((a, b) => b[1] - b[0] - a[1] + a[0])[0];
-          const prev = runs.at(-1);
-          if (prev && prev[1] === top && prev[2] === l && prev[3] === r - l)
-            prev[1] = end;
-          else runs.push([top, end, l, r - l]);
+          for (const [begin, end, offset, w] of runs) {
+            const grid = spacing(f, d) ? (d.lineGrid! * 96) / 72 : 0;
+            const y = f.y + f.border + begin - d.margin;
+            const top = grid
+              ? begin + Math.ceil(y / grid - 1e-8) * grid - y
+              : begin;
+            if (top >= end) continue;
+            if (!value) break;
+            const n = fit(value, w, end - top);
+            if (n)
+              out.push({
+                left: left + offset,
+                top,
+                width: w,
+                height: end - top,
+                value: value.slice(0, n),
+              });
+            value = value.slice(n);
+          }
         }
-        for (const [top, end, offset, w] of runs) {
-          if (!value) break;
-          const n = fit(value, w, end - top);
-          if (n)
-            out.push({
-              left: left + offset,
-              top,
-              width: w,
-              height: end - top,
-              value: value.slice(0, n),
-            });
-          value = value.slice(n);
-        }
+      };
+      fill(false);
+      if (value && to) fill(true);
+      if (from || (value && to)) {
+        jumps[f.id] = { from, to: value ? to : undefined };
+        if (!out.length || f.w < 170)
+          warnings.push({
+            page,
+            id: f.id,
+            msg: "Check continuation label space",
+          });
       }
+      previous = page;
       if (value && !byId.has(f.next)) {
         warnings.push({
           page,
@@ -203,5 +257,5 @@ export function compose(d: Issue) {
       current = byId.get(f.next);
     }
   }
-  return { pieces, warnings, roots, leftovers };
+  return { pieces, warnings, roots, leftovers, jumps };
 }

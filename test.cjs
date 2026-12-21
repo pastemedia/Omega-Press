@@ -4,14 +4,20 @@ const { _electron } = require("playwright-core"),
   fs = require("fs");
 (async () => {
   const app = await _electron.launch({
-    executablePath: process.env.FOLIO_BINARY || path.resolve("build/linux/electron"),
-    args: process.env.FOLIO_BINARY ? ["--user-data-dir="+path.resolve("build/win-profile"),"--disable-gpu"] : [
-      "--no-sandbox",
-      "--disable-gpu",
-      "--ozone-platform=headless",
-      "--user-data-dir=" + path.resolve("build/pro-test"),
-      path.resolve("app"),
-    ],
+    executablePath:
+      process.env.FOLIO_BINARY || path.resolve("build/linux/electron"),
+    args: process.env.FOLIO_BINARY
+      ? [
+          "--user-data-dir=" + path.resolve("build/win-profile"),
+          "--disable-gpu",
+        ]
+      : [
+          "--no-sandbox",
+          "--disable-gpu",
+          "--ozone-platform=headless",
+          "--user-data-dir=" + path.resolve("build/pro-test"),
+          path.resolve("app"),
+        ],
     timeout: 30000,
   });
   try {
@@ -35,7 +41,7 @@ const { _electron } = require("playwright-core"),
       assert(fs.statSync(name).size > 10000);
     };
     await w.locator(".main").waitFor();
-    await w.evaluate(()=>document.fonts.ready.then(()=>true));
+    await w.evaluate(() => document.fonts.ready.then(() => true));
     await w.waitForTimeout(900);
     await w.screenshot({ path: "build/screen.png" });
     console.log(
@@ -52,6 +58,37 @@ const { _electron } = require("playwright-core"),
     await file("pro/Sample.newspaper");
     await btn("Save");
     await pdf("pro/Sample.pdf");
+    await w.keyboard.press("Control+f");
+    await w.getByRole("textbox", { name: "Find", exact: true }).fill("edition");
+    await w.getByRole("textbox", { name: "Replace with" }).fill("News $1");
+    await w.locator(".find .primary").click();
+    await btn("Close");
+    assert((await w.locator(".main").innerText()).includes("News $1"));
+    await btn("Undo");
+    await btn("Move page later");
+    assert((await w.locator("footer").innerText()).includes("Page 2 of 2"));
+    await btn("Move page earlier");
+    await btn("Export PDF");
+    await w.getByLabel("Block export for pages with warnings").check();
+    assert(
+      await w.getByRole("button", { name: "Export all pages" }).isDisabled(),
+    );
+    await w.getByLabel("Block export for pages with warnings").uncheck();
+    await w.getByLabel("Page range").fill("2-1");
+    assert(await w.getByRole("button", { name: "Export range" }).isDisabled());
+    await w.getByLabel("Page range").fill("2,2");
+    await file("build/selection.pdf");
+    await btn("Export range");
+    await w.locator(".veil").waitFor({ state: "hidden" });
+    assert.equal(
+      (
+        await require("pdf-lib").PDFDocument.load(
+          fs.readFileSync("build/selection.pdf"),
+        )
+      ).getPageCount(),
+      1,
+    );
+    console.log("Replace, undo, reorder, preflight and PDF range OK");
     await w.locator(".thumb").last().click();
     await w.screenshot({ path: "build/inside.png" });
     await btn("New issue (Ctrl+N)");

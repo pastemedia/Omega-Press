@@ -4,14 +4,20 @@ const { _electron } = require("playwright-core"),
   fs = require("fs");
 (async () => {
   const app = await _electron.launch({
-    executablePath: process.env.FOLIO_BINARY || path.resolve("build/linux/electron"),
-    args: process.env.FOLIO_BINARY ? ["--user-data-dir="+path.resolve("build/win-profile"),"--disable-gpu"] : [
-      "--no-sandbox",
-      "--disable-gpu",
-      "--ozone-platform=headless",
-      "--user-data-dir=" + path.resolve("build/pro-test"),
-      path.resolve("app"),
-    ],
+    executablePath:
+      process.env.FOLIO_BINARY || path.resolve("build/linux/electron"),
+    args: process.env.FOLIO_BINARY
+      ? [
+          "--user-data-dir=" + path.resolve("build/win-profile"),
+          "--disable-gpu",
+        ]
+      : [
+          "--no-sandbox",
+          "--disable-gpu",
+          "--ozone-platform=headless",
+          "--user-data-dir=" + path.resolve("build/pro-test"),
+          path.resolve("app"),
+        ],
     timeout: 30000,
   });
   try {
@@ -35,7 +41,7 @@ const { _electron } = require("playwright-core"),
       assert(fs.statSync(name).size > 10000);
     };
     await w.locator(".main").waitFor();
-    await w.evaluate(()=>document.fonts.ready.then(()=>true));
+    await w.evaluate(() => document.fonts.ready.then(() => true));
     await w.waitForTimeout(900);
     await w.screenshot({ path: "build/screen.png" });
     console.log(
@@ -68,7 +74,28 @@ const { _electron } = require("playwright-core"),
     await btn("Black");
     await w.waitForTimeout(300);
     await w.screenshot({ path: "build/black.png" });
+    await btn("Total ink");
+    await w.locator(".inkStats").waitFor();
+    console.log(await w.locator(".inkStats").innerText());
+    await w.screenshot({ path: "build/ink.png" });
     await btn("Close");
+    await btn("Export PDF");
+    await w.getByLabel("Use K only", { exact: false }).check();
+    await btn("Preview plates");
+    await btn("Total ink");
+    await w.locator(".inkStats").waitFor();
+    console.log("K neutrals", await w.locator(".inkStats").innerText());
+    await w.screenshot({ path: "build/ink-after.png" });
+    await btn("Close");
+    await file("build/neutral.pdf");
+    await btn("Export PDF");
+    await btn("Current page");
+    await w.locator(".veil").waitFor({ state: "hidden" });
+    await w.getByLabel("Article line grid").selectOption("14");
+    await btn("Guides");
+    assert(await w.locator(".lineguide").count());
+    await w.getByLabel("Article line grid").selectOption("0");
+    await btn("Guides");
     console.log("PDF/X and plates OK");
     await btn("SHREE proof");
     console.log(await w.locator(".reading").innerText());
@@ -136,8 +163,30 @@ const { _electron } = require("playwright-core"),
       .setInputFiles("build/icon.png");
     await btn("Append composed pages");
     await btn("Fit page copy");
-    await file("build/workflow.newspaper");
+    assert((await w.locator(".main .jump.to").innerText()).includes("page 5"));
+    await btn("Move page earlier");
+    assert((await w.locator(".main .jump.to").innerText()).includes("page 5"));
+    await btn("Move page later");
+    await w.locator(".thumb").nth(4).click();
+    assert(
+      (await w.locator(".main .jump").first().innerText()).includes("page 4"),
+    );
+    await btn("Move page later");
+    await w.locator(".thumb").nth(3).click();
+    assert((await w.locator(".main .jump.to").innerText()).includes("page 6"));
+    await w.locator(".thumb").nth(5).click();
+    await btn("Move page earlier");
+    await w.locator(".thumb").nth(3).click();
+    await btn("Delete");
+    await file("build/surviving.newspaper");
     await btn("Save");
+    await w.waitForTimeout(450);
+    const saved = JSON.parse(fs.readFileSync("build/surviving.newspaper"));
+    assert(saved.pages[3].frames.some((a) => a.text === content.trim()));
+    await btn("Undo");
+    console.log("Linked article deletion recovery and jump lines OK");
+    await file("build/workflow.newspaper");
+    await w.keyboard.press("Control+Shift+s");
     await w.waitForTimeout(350);
     const issue = JSON.parse(fs.readFileSync("build/workflow.newspaper"));
     assert(

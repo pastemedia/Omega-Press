@@ -161,6 +161,7 @@ export function plateUrl(buf: Uint8Array) {
   );
   return c.toDataURL();
 }
+import { InkMap } from "./edition";
 export function Panels({
   modal,
   doc,
@@ -476,19 +477,17 @@ export function Panels({
         <div className="reading">{convert(input || "Òü´£¡àº").out}</div>
         <button
           onClick={() => {
-            const frames = fonts
-              .slice(4, 6)
-              .flatMap((font, i) => [
-                frame("Text", 72, 100 + 400 * i, 1260, 64, {
-                  ...styles.Headline,
-                  text: font,
-                }),
-                frame("Text", 72, 190 + 400 * i, 1260, 300, {
-                  font,
-                  text: input || "Òü´£¡àº",
-                  size: 28,
-                }),
-              ]);
+            const frames = fonts.slice(4, 6).flatMap((font, i) => [
+              frame("Text", 72, 100 + 400 * i, 1260, 64, {
+                ...styles.Headline,
+                text: font,
+              }),
+              frame("Text", 72, 190 + 400 * i, 1260, 300, {
+                font,
+                text: input || "Òü´£¡àº",
+                size: 28,
+              }),
+            ]);
             change({
               ...doc,
               pages: [...doc.pages, { id: id(), label: "Font proof", frames }],
@@ -504,13 +503,17 @@ export function Panels({
     return (
       <>
         <div className="row">
-          {["Cyan", "Magenta", "Yellow", "Black"].map((c, i) => (
+          {["Cyan", "Magenta", "Yellow", "Black", "Total ink"].map((c, i) => (
             <button key={c} data-active={i === channel} onClick={() => K(i)}>
               {c}
             </button>
           ))}
         </div>
-        <img className="plate" src={plates[channel]} />
+        {channel === 4 ? (
+          <InkMap plates={plates} limit={doc.inkLimit ?? 240} />
+        ) : (
+          <img className="plate" src={plates[channel]} />
+        )}
         <small>
           Page {index + 1} · darker pixels indicate more ink. Preview at 72 dpi.
         </small>

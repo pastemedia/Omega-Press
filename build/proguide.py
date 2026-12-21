@@ -5,9 +5,9 @@ c.setTitle('Folio Press Pro | Quick guide')
 def heading(n,h):
  global y
  c.setFillColorRGB(.09,.14,.23);c.rect(0,740,595,102,stroke=0,fill=1)
- c.setFillColorRGB(.42,.89,.78);c.setFont('Helvetica-Bold',11);c.drawString(39,807,'FOLIO PRESS PRO    /    WINDOWS    /    2.0')
+ c.setFillColorRGB(.42,.89,.78);c.setFont('Helvetica-Bold',11);c.drawString(39,807,'FOLIO PRESS PRO    /    WINDOWS    /    2.1')
  c.setFillColorRGB(1,1,1);c.setFont('Helvetica-Bold',25);c.drawString(39,767,h)
- c.setFillColorRGB(.33,.39,.47);c.setFont('Helvetica',9);c.drawString(39,27,'FOLIO PRESS     /     QUICK GUIDE');c.drawRightString(555,27,str(n)+'    /    4')
+ c.setFillColorRGB(.33,.39,.47);c.setFont('Helvetica',9);c.drawString(39,27,'FOLIO PRESS     /     QUICK GUIDE');c.drawRightString(555,27,str(n)+'    /    7')
  y=707
 def item(h,t):
  global y
@@ -18,7 +18,7 @@ def item(h,t):
 heading(1,'Start your first issue')
 c.drawImage('build/screen.png',39,387,width=510,height=333)
 y=365
-item('01   Install and open','Run FolioPress-Pro-2.0-x64.exe on Windows 10 or 11 (64-bit). This build is unsigned and Windows may show a publisher warning. The installer creates desktop and Start menu shortcuts. No account or internet connection is required.')
+item('01   Install and open','Run FolioPress-Pro-2.1-x64.exe on Windows 10 or 11 (64-bit). This build is unsigned and Windows may show a publisher warning. The installer creates desktop and Start menu shortcuts. No account or internet connection is required.')
 item('02   Choose a starting point','The editor opens a demonstration issue. Press Ctrl+N for a clean front and inside page, or Ctrl+O to open Masthead.newspaper and place your own nameplate. Use Ctrl+Shift+S to save a new copy before editing. Set the date, add photos and replace the sample copy before publication.')
 item('03   Set the edition','Click the gray workspace to edit the title, edition and date. The printed header uses {{edition}}, {{date}} and {{page}}. Pages are 15 x 20 inches. The default seven-column grid uses a 56 px margin and 14 px gutter at 96 px/in. Check your press margins. Guides do not print.')
 item('04   Reuse a layout','Use Add page to insert a front page, image masthead page, inside page or blank. Save as template stores the current page locally with its contents. For large templates or another PC, save a project copy instead. Local templates share browser storage limits.')
@@ -46,4 +46,33 @@ item('03   Install the press component','For CMYK output and separations install
 item('04   Inspect the separations','The bundled FOGRA39 profile is for coated stock and is only a demonstration default. Use the correct newsprint profile and ask the press operator to check ink limits. Standard dark article text defaults to black only. Use the checkbox under Typography to force black on individual text frames. Check Cyan, Magenta, Yellow and Black under Plate preview. Darker areas indicate more ink. These 72 dpi previews are for inspection only.')
 item('05   Perform final checks','Export the full issue. Inspect the PDF/X-3:2002 output with your printer or an independent PDF/X validator. Check page count, 15 x 20 inch trim, embedded fonts, missing glyphs, ink coverage, image resolution and overprint. No extra bleed or marks are added. Replace all reference artwork with authorized high-resolution files. Approve a physical proof before printing the entire run.')
 item('Verification limits','The Linux test covered the editor, project recovery, import, conflict detection, CMYK output and separations. Native Windows installation, licensed SHREE rendering, live Ollama generation and physical press output still require local verification.')
+print(y);c.showPage()
+heading(5,'Daily production tools in 2.1')
+item('Make a correction across the issue','Press Ctrl+F or Ctrl+H. Search for a name, phrase or number. Click a result to inspect its frame, choose Replace beside a single hit, or use Replace all to change every editable occurrence. Matching is literal. Blank replacement deletes the matched text. Locked frames and master items remain read-only. Close the dialog and use Ctrl+Z to undo the batch.')
+item('Keep an article together','Find counts a linked article on its starting page, including copy flowing onto later pages. The story editor shows a word and character count. Use Page setup to turn on continuation labels. New issues use them by default. Existing 2.0 issues keep their original layout until you turn the option on.')
+item('Reorder and remove pages','Use the arrows above the page thumbnails to move the selected page. Page fields and continuation references update automatically. Frame links follow the story even when you change the page order. If a deleted page contains the start of a linked article, the first remaining frame inherits its text. Deleting every frame removes the article. Check for overflow after any change.')
+item('Align article lines','Choose a line grid in Page setup and toggle Guides to see it. Body lines begin on shared rows relative to the margin. The editor uses a multiple of the grid interval for larger text. Headline and caption styles keep their own leading. Review the actual baseline when mixing fonts and scripts. Turn the grid off to restore frame leading.')
+item('Set preflight limits','Open Preflight or Export PDF. Set the minimum photo resolution and the maximum ink percentage for visual inspection. Settings are stored with the issue. For a production run, enable Block export for pages with warnings. It checks only the chosen pages. Ink coverage requires a separate visual review. Click any warning to select the frame.')
+item('Send just the changed pages','In Export PDF, enter a range such as 1, 3-5, 8. Export range keeps original page numbers and sorts pages into issue order, dropping duplicates. Invalid or reversed ranges are disabled. The entire article still flows through its original frames. Exporting a partial issue does not recompose it.')
+print(y);c.showPage()
+heading(6,'Inspect total ink coverage')
+item('From four plates to a single warning map','Open Plate preview and choose Total ink. Each pixel adds cyan, magenta, yellow and black. Red highlights areas above the selected limit. In Export PDF, turn on Use K only for near-black text and rules and repeat the inspection. This can change the colour of dark headings. Explicit text-frame choices take precedence. Photos keep their colour.')
+from PIL import Image
+for x,file,label in [(42,'build/ink.png','Original     /     288% peak'),(307,'build/ink-after.png','K only     /     233% peak')]:
+ im=Image.open(file)
+ # Crop the UI screenshot for the print guide.
+ from reportlab.lib.utils import ImageReader
+ c.drawImage(ImageReader(im.crop((438,97,1062,889))),x,310,width=244,height=310)
+ c.setFillColorRGB(.02,.4,.36);c.setFont('Helvetica-Bold',12);c.drawString(x,288,label)
+y=254
+item('Measured on the sample front page','With the FOGRA39 coated profile and no photos, the preview showed 1.140% of the page above a 240% example limit. After the change no sampled pixels exceeded that limit. Four control patches measured 100%, 200%, 250% and 400%. These numbers describe this test page only.')
+item('Confirm with your printer','The preview samples at 72 dpi and can miss fine features. Use the actual press ICC profile and ink limit. Check the full-resolution file before production. The preview does not certify PDF/X compliance or automatically correct images.')
+print(y);c.showPage()
+heading(7,'Choosing a production workflow')
+item('Adobe InDesign','For complex multilingual publications, InDesign offers mature type composition, paragraph and character styles, and detailed preflight. Folio 2.1 adds literal issue-wide corrections, an article line grid and configurable photo checks. It lacks GREP styles, full typographic controls and independent standards validation.')
+item('QuarkXPress','QuarkXPress offers precise page geometry, typography and professional print controls. Folio focuses on fast seven-column assembly, linked continuation labels and ad pricing. Its page format remains fixed at 15 by 20 inches, and Newsroom uses sequential handoffs.')
+item('Scribus','Scribus is a useful free option for colour-managed publishing and flexible PDF output. Folio offers a shorter route from Word copy to a newspaper proof with ad pricing and ink review. It still requires Ghostscript for its press workflow and offers fewer print standards.')
+item('PageMaker 7','PageMaker remains relevant to archives of legacy jobs. Folio 2.1 provides a current Windows installer, Unicode text and automatic layouts. It cannot open native PageMaker documents. Keep source files and compare original proofs when migrating legacy articles.')
+item('Recommended trial','Use a copy of a real issue. Time the first layout, make three corrections across pages, move a continuation, export a revised range and inspect the four plates. Check Manipuri copy against the approved original. Compare printed proofs at full size before switching the production workflow.')
+item('Evidence and limitations','This is a feature comparison rather than a speed benchmark. Only Folio was exercised in this test. Version 2.1 passed local Linux editor and print tests. The Windows package was unpacked and checked. Earlier Windows Server results apply to 2.0 only. The installer is unsigned.')
 print(y);c.save()

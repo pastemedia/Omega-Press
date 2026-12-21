@@ -1,4 +1,3 @@
-
 export const W = 1440,
   H = 1920;
 export const id = () => crypto.randomUUID();
@@ -79,6 +78,12 @@ export type Page = {
 };
 export type Issue = {
   version: 1;
+  blackNeutrals?: boolean;
+  lineGrid?: number;
+  minimumDpi?: number;
+  inkLimit?: number;
+  jumps?: boolean;
+  strict?: boolean;
   masters?: Page[];
   title: string;
   date: string;
@@ -164,7 +169,6 @@ export function template(type: string, d: Issue, demo = false): Page {
     add("Text", col, n, y, h, { ...styles[s], label, text: t, ...o });
   }
   function photo(col: number, n: number, y: number, h: number, i: number) {
-
     add("Photo", col, n, y, h, {
       label: "Photograph",
       photo: "",
@@ -365,6 +369,7 @@ export function template(type: string, d: Issue, demo = false): Page {
 export function issue(demo = false): Issue {
   const d: Issue = {
     version: 1,
+    jumps: true,
     title: demo ? "The Imphal Post — Sample" : "Untitled issue",
     edition: demo ? "SAMPLE EDITION" : "VOL 1 • NO 1",
     date: new Date().toLocaleDateString("en-GB", {

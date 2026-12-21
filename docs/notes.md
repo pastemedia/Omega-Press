@@ -1,5 +1,5 @@
-Windows 10/11 x64 newspaper layout editor with 15 × 20 inch templates, linked articles, headline fitting, Word import, master pages, shared-file review and optional CMYK PDF/X-3 export.
+Folio Press Pro 2.1 for Windows x64
 
-Download **FolioPress-Pro-2.0-x64.exe** and **Guide.pdf**. The installer is unsigned. The two editable projects contain placeholders for your own artwork.
+Use Ctrl+F to correct text throughout an issue. Reorder pages, update continuation labels, align body lines and export selected pages. Set preflight thresholds and review combined ink coverage before printing.
 
-Use 64-bit Ghostscript 10 for press output and select your printer’s CMYK profile. SHREE-MAN7 fonts require a separate license. Review legacy conversions manually. The Linux editor and export tests passed. Windows installation, licensed fonts and production press output still need local verification.
+The installer is unsigned. Standard PDF output is built in. For press output and plate previews install Ghostscript 10 x64 separately. Review colour conversions and fonts before production.

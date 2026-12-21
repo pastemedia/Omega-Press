@@ -2,7 +2,7 @@ name: Publish Windows edition
 on:
   workflow_dispatch:
   push:
-    tags: ['v2.0.0']
+    tags: ['v2.1.0']
 permissions:
   contents: read
 jobs:
@@ -38,7 +38,7 @@ jobs:
           path: pro/
   release:
     needs: windows
-    if: github.ref == 'refs/tags/v2.0.0'
+    if: github.ref == 'refs/tags/v2.1.0'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -56,4 +56,4 @@ jobs:
         run: |
           cd pro
           sha256sum -c SHA256.txt
-          gh release create v2.0.0 --verify-tag --title 'Folio Press Pro 2.0' --notes-file ../docs/notes.md *.exe *.newspaper Guide.pdf SHA256.txt
+          gh release create v2.1.0 --verify-tag --title 'Folio Press Pro 2.1' --notes-file ../docs/notes.md *.exe *.newspaper Guide.pdf SHA256.txt

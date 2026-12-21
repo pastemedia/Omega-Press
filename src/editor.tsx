@@ -71,7 +71,7 @@ import {
   base,
   styles,
 } from "./model";
-import { compose, typography } from "./layout";
+import { compose, typography, neutral } from "./layout";
 import "@fontsource/ibm-plex-sans/latin-400.css";
 import "@fontsource/ibm-plex-sans/latin-600.css";
 import "@fontsource/source-serif-4/latin-400.css";
@@ -159,7 +159,11 @@ const copyPage = (p: Page) => {
     })),
   };
 };
+import { Find, parsePages, removePage } from "./edition";
+import { Search } from "lucide-react";
 function App() {
+  const [range, setRange] = state("");
+
   const [profile, setProfile] = state("FOGRA39 coated"),
     [plates, setPlates] = state<string[]>([]),
     [mode, setMode] = state("rgb");
@@ -180,7 +184,7 @@ function App() {
     [preview, V] = state(false),
     [ready, R] = state(0),
     [installed, I] = state<string[]>([]),
-    [printPage, B] = state(-1),
+    [printPages, B] = state<number[]>([]),
     [layers, L] = state(false);
   const undo = useRef<Issue[]>([]),
     redo = useRef<Issue[]>([]),
@@ -194,6 +198,7 @@ function App() {
     p = doc.pages[index],
     f = p.frames.find((a) => a.id === sel),
     scale = zoom || fit;
+  const selectedPages = parsePages(range, doc.pages.length);
   const layout = useMemo(() => compose(doc), [doc, ready]);
   const source = f && (layout.roots[f.id] || f);
   const warnings = [...layout.warnings];
@@ -206,6 +211,16 @@ function App() {
       )
         warnings.push({ page, id: a.id, msg: "Check font • " + a.font });
     }
+  function blocked(ids: number[]) {
+    return !!doc.strict && warnings.some((w) => ids.includes(w.page));
+  }
+  function movePage(offset: number) {
+    const pages = [...doc.pages];
+    pages.splice(index, 1);
+    pages.splice(index + offset, 0, p);
+    change({ ...doc, pages });
+    select(index + offset);
+  }
   function change(d: Issue, record = true) {
     if (record) {
       undo.current.push(doc);
@@ -247,6 +262,12 @@ function App() {
     S(key);
     M("");
     if (area.current) area.current.scrollTop = 0;
+    if (key)
+      requestAnimationFrame(() =>
+        area.current
+          ?.querySelector(".selected")
+          ?.scrollIntoView({ block: "center", inline: "center" }),
+      );
   }
   function reset(d: Issue, msg: string) {
     if (
@@ -341,10 +362,20 @@ function App() {
       alert(String(e));
     }
   }
-  async function exportPDF(single: boolean, output = mode) {
+  async function exportPDF(
+    single: boolean,
+    output = mode,
+    rangePages: number[] = [],
+  ) {
+    const subset = single ? [index] : rangePages;
+    if (
+      output !== "plates" &&
+      blocked(subset.length ? subset : doc.pages.map((_, i) => i))
+    )
+      return;
     let after = "";
     document.body.classList.toggle("press", output !== "rgb");
-    B(single ? index : -1);
+    B(subset);
     M("Exporting PDF");
     try {
       await new Promise((r) => setTimeout(r, 150));
@@ -356,7 +387,11 @@ function App() {
       );
       const result = await api.pdf(
         filename +
-          (single ? "-page-" + (index + 1) : "") +
+          (single
+            ? "-page-" + (index + 1)
+            : rangePages.length
+              ? "-selection"
+              : "") +
           (output === "press" ? "-CMYK" : ""),
         output,
       );
@@ -367,7 +402,7 @@ function App() {
     } catch (e) {
       alert(String(e));
     } finally {
-      B(-1);
+      B([]);
       document.body.classList.remove("press");
       M(after);
     }
@@ -637,6 +672,8 @@ function App() {
           p: () => M("Export PDF"),
           d: () => f && duplicate(),
           g: () => G(!grid),
+          f: () => M("Find and replace"),
+          h: () => M("Find and replace"),
         };
         if (action[k]) {
           e.preventDefault();
@@ -692,6 +729,9 @@ function App() {
               key={a.id}
               className={
                 "frame " +
+                (a.kind === "Rule" && doc.blackNeutrals && neutral(a.fill)
+                  ? "krule "
+                  : "") +
                 (editing ? "live " : "") +
                 (selected ? "selected" : "")
               }
@@ -750,6 +790,16 @@ function App() {
                     </tbody>
                   </table>
                 )}
+                {layout.jumps[a.id]?.from && (
+                  <div className="jump kbody">
+                    From page {layout.jumps[a.id].from}
+                  </div>
+                )}
+                {layout.jumps[a.id]?.to && (
+                  <div className="jump to kbody">
+                    Continued on page {layout.jumps[a.id].to}
+                  </div>
+                )}
                 {editing &&
                   a.kind === "Text" &&
                   !a.text &&
@@ -761,13 +811,14 @@ function App() {
                     key={i}
                     className={
                       (a.black ??
-                      (["Article", "Text", "Continuation"].includes(a.label) &&
-                        a.ink === base.ink))
+                      ((["Article", "Text", "Continuation"].includes(a.label) &&
+                        a.ink === base.ink) ||
+                        (doc.blackNeutrals && neutral(a.ink))))
                         ? "kbody"
                         : ""
                     }
                     style={{
-                      ...typography(a),
+                      ...typography(a, doc),
                       ...pos,
                       position: "absolute",
                       overflow: "hidden",
@@ -804,6 +855,15 @@ function App() {
             </div>
           );
         })}
+        {editing && grid && !!doc.lineGrid && (
+          <div
+            className="lineguide"
+            style={{
+              inset: doc.margin,
+              backgroundSize: "100% " + (doc.lineGrid * 96) / 72 + "px",
+            }}
+          />
+        )}
         {editing &&
           grid &&
           Array.from({ length: doc.columns }, (_, i) => (
@@ -930,7 +990,7 @@ function App() {
       <main>
         <nav>
           <div className="brand">
-            <Newspaper size={23} /> Folio Press <em>PRO 2.0</em>
+            <Newspaper size={23} /> Folio Press <em>PRO 2.1</em>
           </div>
           <Btn
             icon={FilePlus2}
@@ -967,6 +1027,12 @@ function App() {
           />
         </nav>
         <div className="commands">
+          <Btn
+            icon={Search}
+            label="Find"
+            tip="Find and replace (Ctrl+F)"
+            onClick={() => M("Find and replace")}
+          />
           <Btn
             icon={WandSparkles}
             label="Auto layout"
@@ -1087,6 +1153,23 @@ function App() {
               Pages{" "}
               <Btn icon={Plus} tip="Add page" onClick={() => M("Add page")} />
             </header>
+            <div className="row order">
+              <Btn
+                tip="Move page earlier"
+                icon={ArrowUp}
+                disabled={!index}
+                onClick={() => movePage(-1)}
+              />
+              <small>
+                {index + 1} / {doc.pages.length}
+              </small>
+              <Btn
+                tip="Move page later"
+                icon={ArrowDown}
+                disabled={index === doc.pages.length - 1}
+                onClick={() => movePage(1)}
+              />
+            </div>
             {doc.pages.map((q, i) => (
               <button
                 key={q.id}
@@ -1113,18 +1196,7 @@ function App() {
               disabled={doc.pages.length < 2}
               onClick={() => {
                 if (confirm("Remove this page?")) {
-                  const gone = new Set(p.frames.map((a) => a.id));
-                  change({
-                    ...doc,
-                    pages: doc.pages
-                      .filter((a) => a !== p)
-                      .map((q) => ({
-                        ...q,
-                        frames: q.frames.map((a) =>
-                          gone.has(a.next) ? { ...a, next: "" } : a,
-                        ),
-                      })),
-                  });
+                  change(removePage(doc, p));
                   select(Math.max(0, index - 1));
                 }
               }}
@@ -1205,6 +1277,32 @@ function App() {
                 </section>
                 <section>
                   <h3>Page setup</h3>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={!!doc.jumps}
+                      onChange={(e) =>
+                        change({ ...doc, jumps: e.target.checked })
+                      }
+                    />
+                    Show continuation labels
+                  </label>
+                  <label>
+                    Article line grid
+                    <select
+                      value={doc.lineGrid || 0}
+                      onChange={(e) =>
+                        change({ ...doc, lineGrid: +e.target.value })
+                      }
+                    >
+                      <option value={0}>Off · use frame leading</option>
+                      {[12, 13, 14, 15, 16, 18, 20].map((n) => (
+                        <option key={n} value={n}>
+                          {n} pt
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <div className="paperSize">
                     <FileText size={23} />
                     <div>
@@ -1350,10 +1448,11 @@ function App() {
                           type="checkbox"
                           checked={
                             f.black ??
-                            (["Article", "Text", "Continuation"].includes(
+                            ((["Article", "Text", "Continuation"].includes(
                               f.label,
                             ) &&
-                              f.ink === base.ink)
+                              f.ink === base.ink) ||
+                              (!!doc.blackNeutrals && neutral(f.ink)))
                           }
                           onChange={(e) => patch({ black: e.target.checked })}
                         />
@@ -1658,13 +1757,16 @@ function App() {
       />
       <div className="print">
         {doc.pages.map((q, i) =>
-          printPage < 0 || printPage === i ? (
+          !printPages.length || printPages.includes(i) ? (
             <div key={q.id}>{paper(q, "output")}</div>
           ) : null,
         )}
       </div>
       {modal && (
         <Modal title={modal} close={() => modal !== "Exporting PDF" && close()}>
+          {modal === "Find and replace" && (
+            <Find {...{ doc, index, change, select }} />
+          )}
           <Panels
             key={modal}
             {...{
@@ -1686,7 +1788,16 @@ function App() {
             <>
               <div className="row">
                 {fontSelect(source)}
-                <span>{draft.length} characters</span>
+                <span>
+                  {
+                    Array.from(
+                      new Intl.Segmenter(undefined, {
+                        granularity: "word",
+                      }).segment(draft),
+                    ).filter((x) => x.isWordLike).length
+                  }{" "}
+                  words · {draft.length} characters
+                </span>
               </div>
               <Writer
                 text={draft}
@@ -1856,6 +1967,49 @@ function App() {
                 15 × 20 inches · {doc.pages.length} pages · {warnings.length}{" "}
                 warnings
               </p>
+              <div className="probox">
+                <div className="pair">
+                  <Field
+                    label="Minimum photo DPI"
+                    value={doc.minimumDpi ?? 250}
+                    min={72}
+                    max={1200}
+                    set={(v: number) => change({ ...doc, minimumDpi: v })}
+                  />
+                  <Field
+                    label="Ink preview limit"
+                    unit="%"
+                    value={doc.inkLimit ?? 240}
+                    min={100}
+                    max={400}
+                    set={(v: number) => change({ ...doc, inkLimit: v })}
+                  />
+                </div>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!doc.strict}
+                    onChange={(e) =>
+                      change({ ...doc, strict: e.target.checked })
+                    }
+                  />
+                  Block export for pages with warnings
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!doc.blackNeutrals}
+                    onChange={(e) =>
+                      change({ ...doc, blackNeutrals: e.target.checked })
+                    }
+                  />
+                  Use K only for near-black text and rules in press output
+                </label>
+                <small>
+                  Ink preview is a separate visual check. Set its limit to your
+                  printer’s specification.
+                </small>
+              </div>
               <div className="issues">
                 {warnings.map(({ page, id, msg }, i) => (
                   <Btn
@@ -1924,12 +2078,42 @@ function App() {
                 </>
               )}
               {modal === "Export PDF" && (
+                <div className="probox">
+                  <div className="row">
+                    <input
+                      aria-label="Page range"
+                      placeholder="Pages, e.g. 1, 3-5"
+                      value={range}
+                      onChange={(e) => setRange(e.target.value)}
+                    />
+                    <Btn
+                      label="Export range"
+                      disabled={!selectedPages.length || blocked(selectedPages)}
+                      onClick={() => exportPDF(false, mode, selectedPages)}
+                    />
+                  </div>
+                  {range && (
+                    <small>
+                      {selectedPages.length
+                        ? "Issue order · " +
+                          selectedPages.map((i) => i + 1).join(", ")
+                        : "Enter valid page numbers or ascending ranges."}
+                    </small>
+                  )}
+                </div>
+              )}
+              {modal === "Export PDF" && (
                 <div className="row">
-                  <Btn label="Current page" onClick={() => exportPDF(true)} />
+                  <Btn
+                    label="Current page"
+                    disabled={blocked([index])}
+                    onClick={() => exportPDF(true)}
+                  />
                   <Btn
                     icon={Download}
                     className="primary"
                     label="Export all pages"
+                    disabled={!!doc.strict && warnings.length > 0}
                     onClick={() => exportPDF(false)}
                   />
                 </div>
@@ -1950,7 +2134,8 @@ function App() {
                 faster.
               </p>
               <p>
-                Double-click a photo frame to place your own artwork. Empty frames are omitted from print.
+                Double-click a photo frame to place your own artwork. Empty
+                frames are omitted from print.
               </p>
               <p>
                 Ctrl+S saves, Ctrl+Shift+S saves as, Ctrl+D duplicates, Ctrl+G
