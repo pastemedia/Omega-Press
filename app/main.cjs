@@ -48,7 +48,15 @@ app.whenReady().then(() => {
   const recovery = path.join(app.getPath("userData"), "Recovery.newspaper");
   Menu.setApplicationMenu(null);
   session.defaultSession.setPermissionRequestHandler(
-    (wc, permission, callback,details) => callback(permission === "local-fonts"|| (permission==="media"&&wc===win?.webContents&&details.mediaTypes?.length===1&&details.mediaTypes[0]==="audio"&&wc.getURL().startsWith("file:"))),
+    (wc, permission, callback, details) =>
+      callback(
+        permission === "local-fonts" ||
+          (permission === "media" &&
+            wc === win?.webContents &&
+            details.mediaTypes?.length === 1 &&
+            details.mediaTypes[0] === "audio" &&
+            wc.getURL().startsWith("file:")),
+      ),
   );
   win = new BrowserWindow({
     width: 1500,
@@ -346,11 +354,62 @@ app.whenReady().then(() => {
       const r = await dialog.showOpenDialog(win, {
         filters: [{ name: "CMYK output profile", extensions: ["icc", "icm"] }],
       });
-      if (r.filePaths[0]) profile = r.filePaths[0];
+      if (r.filePaths[0]) {
+        require("./check7.cjs").icc(r.filePaths[0]);
+        profile = r.filePaths[0];
+      }
     }
     return profile ? path.basename(profile) : "FOGRA39 coated";
   });
-  ipcMain.handle("headlines", async (_, article, model) => {
+  ipcMain.handle("pressRecord", async (_, pick) => {
+    const { icc, hash } = require("./check7.cjs");
+    const record = {
+      icc: icc(profile || path.join(__dirname, "FOGRA39L_coated.icc")),
+    };
+    if (!pick) return record;
+    const get = async (title, extensions) =>
+      (
+        await dialog.showOpenDialog(win, {
+          title,
+          filters: [{ name: title, extensions }],
+        })
+      ).filePaths[0];
+    const pdf = await get("Select the exported PDF", ["pdf"]);
+    if (!pdf) return null;
+    const bytes = await fs.promises.readFile(pdf);
+    const report = await get("Select the independent preflight report", [
+      "pdf",
+      "xml",
+      "json",
+      "txt",
+      "html",
+    ]);
+    if (!report) return null;
+    if (report === pdf) throw Error("Select a separate validator report");
+    const proof = await fs.promises.readFile(report);
+    if (path.extname(report).toLowerCase() === ".json") {
+      const json = JSON.parse(proof.toString("utf8").replace(/^\uFEFF/, ""));
+      if (json.sha256 && json.sha256.toLowerCase() !== hash(bytes))
+        throw Error("Report is for a different PDF.");
+      if (json.scope?.startsWith("Structural checks only")) {
+        if (!Array.isArray(json.findings) || json.findings.length)
+          throw Error("Resolve structural findings before recording a proof.");
+        if (!json.icc?.includes(record.icc.sha256))
+          throw Error("Select the ICC profile embedded in this PDF.");
+      }
+    }
+    if (!proof.length || hash(proof) === hash(bytes))
+      throw Error("Invalid report");
+    return {
+      ...record,
+      pdf: path.basename(pdf),
+      pdfHash: hash(bytes),
+      report: path.basename(report),
+      reportHash: hash(proof),
+      internal: await require("./press.cjs").inspect(bytes),
+    };
+  });
+  ipcMain.handle("headlines", async (_, article, model, task) => {
     const reply = await fetch("http://127.0.0.1:11434/api/generate", {
       method: "POST",
       redirect: "error",
@@ -360,8 +419,14 @@ app.whenReady().then(() => {
         model,
         stream: false,
         prompt:
-          "Write three short factual newspaper headlines in the same language as the following article. One per line. No commentary. Do not invent facts. Article:\n" +
-          String(article).slice(0, 8000),
+          task === "design"
+            ? "Choose an appropriate high contrast dark brand colour and a short headline from the supplied advertising copy. Use only an exact substring of the copy, max 70 characters. Return JSON only with headline and accent (six digit hex with #). Copy: " +
+              String(article).slice(0, 3000)
+            : task === "order"
+              ? "Order these numbered stories by news importance, breaking news first. Return a JSON array only of all integer IDs in priority order. Stories: " +
+                String(article).slice(0, 16000)
+              : "Write three short factual newspaper headlines in the same language as the following article. One per line. No commentary. Do not invent facts. Article:\n" +
+                String(article).slice(0, 8000),
       }),
     });
     if (!reply.ok)

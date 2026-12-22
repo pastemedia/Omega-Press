@@ -1288,3 +1288,64 @@ tr:first-child {
     height: 16vh;
   }
 }
+.modal:has(.lab7) {
+  width: min(780px, 94vw);
+}
+.lab7,
+.lab7 fieldset,
+.lab7 label:not(.check) {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.lab7 fieldset {
+  border: 0;
+  padding: 4px;
+}
+.lab7 nav,
+.lab7 .row,
+.proof7 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  height: auto;
+}
+.lab7 nav {
+  background: #102941;
+  border-radius: 7px;
+  padding: 6px;
+}
+.lab7 nav button {
+  background: none;
+  color: white;
+}
+.lab7 nav [aria-pressed="true"] {
+  background: #077365;
+}
+.lab7 strong {
+  font-size: 16px;
+  margin-top: 6px;
+}
+.lab7 p,
+.lab7 small {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.lab7 textarea {
+  height: 105px;
+}
+.lab7 input[type="color"] {
+  height: 34px;
+  width: 70px;
+}
+.proof7 {
+  background: #dee6ec;
+  padding: 12px;
+  max-height: 240px;
+  overflow: auto;
+}
+.proof7 svg {
+  width: 154px;
+  background: white;
+}

@@ -3,7 +3,9 @@ contextBridge.exposeInMainWorld(
   "desktop",
   Object.fromEntries(
     [
-      "mayek","matches",
+      "mayek",
+      "matches",
+      "pressRecord",
       "moveDisplay",
       "rgbProfile",
       "salesLocation",
@@ -38,4 +40,6 @@ ipcRenderer.on("revision", () =>
   window.dispatchEvent(new Event("folio-revision")),
 );
 
-ipcRenderer.on("mayekProgress",(_,message)=>window.dispatchEvent(new CustomEvent("mayek-progress",{detail:message})));
+ipcRenderer.on("mayekProgress", (_, message) =>
+  window.dispatchEvent(new CustomEvent("mayek-progress", { detail: message })),
+);

@@ -1,3 +1,4 @@
+import { Lab } from "./lab";
 import { MayekPanel, type Selection as MayekSelection } from "./mayek-panel";
 import { fontFor, legacy } from "./mayek";
 import { Colour, RunTools } from "./production";
@@ -1601,7 +1602,7 @@ function App() {
       <main className={focus ? "focus" : ""}>
         <nav>
           <div className="brand">
-            <Newspaper size={23} /> Folio Press <em>PRO 6.5</em>
+            <Newspaper size={23} /> Folio Press <em>PRO 7.0</em>
           </div>
           <Btn
             icon={FilePlus2}
@@ -1683,6 +1684,7 @@ function App() {
           </button>
           <button onClick={() => switchIssue(id())}>＋ New tab</button>
           <span className="grow" />
+          <button onClick={() => M("Edition lab")}>Edition lab</button>
           <button onClick={() => openMayek()}>Mayek AI</button>
           <button onClick={() => M("Publisher")}>Publisher</button>
           <button onClick={() => M("Production desk")}>Production desk</button>
@@ -2637,6 +2639,31 @@ function App() {
               </small>
               <img className="proof4" src={proof} />
             </>
+          )}
+          {modal === "Edition lab" && (
+            <Lab
+              {...{
+                doc,
+                change,
+                index,
+                f,
+                api,
+                close,
+                select,
+                panels,
+                PanelsSet,
+                Float,
+                floating,
+                dark,
+                Dark,
+                spread,
+                Spread,
+                zoom,
+                Z,
+                setProfile,
+                M,
+              }}
+            />
           )}
           {modal === "Publisher" && (
             <Suite

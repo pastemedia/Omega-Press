@@ -1,4 +1,4 @@
-# Mayek AI and Voice in Folio Press Pro 6.5
+# Mayek AI and Voice in Folio Press Pro 7.0
 
 Open **Mayek AI → Packages**. Pick **Download** on a connected PC or use **Import** to install files transferred by USB. The editor works without packages. No model or third-party speech application is included in the installer.
 

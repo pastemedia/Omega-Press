@@ -44,6 +44,12 @@ const { once } = require("node:events");
       (await (await fetch(origin + "/report")).text()).includes("File a story"),
     );
     await new Promise((r) => setTimeout(r, 300));
+    for (const file of [
+      "/manifest.webmanifest",
+      "/report.svg",
+      "/report-sw.js",
+    ])
+      assert.equal((await fetch(origin + file)).status, 200);
     const result = await fetch(origin + "/submit", {
       method: "POST",
       headers: { Authorization: "Bearer " + tokens[1] },

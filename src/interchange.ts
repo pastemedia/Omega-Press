@@ -59,7 +59,13 @@ export function idml(doc: Issue) {
       stories.set(current.id, key);
       current = all.find((f) => f.id === next);
     }
-    const style = a.bold ? "Bold" : "Regular",
+    const style = a.bold
+        ? a.italic
+          ? "Bold Italic"
+          : "Bold"
+        : a.italic
+          ? "Italic"
+          : "Regular",
       font = esc(a.font),
       align = (
         {
@@ -71,7 +77,7 @@ export function idml(doc: Issue) {
       )[a.align];
     write(
       file,
-      `<idPkg:Story ${ns}><Story Self="${key}"><ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/$ID/[No paragraph style]" Justification="${align}"><CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]" PointSize="${a.size}" FontStyle="${style}" FillColor="${color(a.ink)}"><Properties><AppliedFont type="string">${font}</AppliedFont></Properties>${a.text
+      `<idPkg:Story ${ns}><Story Self="${key}"><ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/$ID/[No paragraph style]" Justification="${align}"><CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]" PointSize="${a.size}" Tracking="${Math.round((a.tracking * 750) / a.size)}" Leading="${a.size * a.leading}" FontStyle="${style}" FillColor="${color(a.ink)}"><Properties><AppliedFont type="string">${font}</AppliedFont></Properties>${a.text
         .split("\n")
         .map((s) => "<Content>" + esc(s) + "</Content>")
         .join(
@@ -207,7 +213,29 @@ export function readIDML(input: Uint8Array, d: Issue) {
         text: Array.from(story.querySelectorAll("Content,Br"))
           .map((t) => (t.nodeName === "Br" ? "\n" : t.textContent))
           .join(""),
-        bold: ch?.getAttribute("FontStyle") === "Bold",
+        bold: /bold/i.test(ch?.getAttribute("FontStyle") || ""),
+        italic: /italic|oblique/i.test(ch?.getAttribute("FontStyle") || ""),
+        tracking: Math.max(
+          -10,
+          Math.min(
+            30,
+            (Number(ch?.getAttribute("Tracking")) *
+              (Number(ch?.getAttribute("PointSize")) || 12)) /
+              750 || 0,
+          ),
+        ),
+        ...(Number(ch?.getAttribute("Leading")) > 0
+          ? {
+              leading: Math.max(
+                0.5,
+                Math.min(
+                  5,
+                  Number(ch?.getAttribute("Leading")) /
+                    (Number(ch?.getAttribute("PointSize")) || 12),
+                ),
+              ),
+            }
+          : {}),
         size: Number(ch?.getAttribute("PointSize")) || 12,
         align:
           (

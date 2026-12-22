@@ -2,7 +2,7 @@ name: Publish Windows edition
 on:
   workflow_dispatch:
   push:
-    tags: ['v6.5.0']
+    tags: ['v7.0.0']
 permissions:
   contents: read
 jobs:
@@ -10,7 +10,7 @@ jobs:
     uses: ./.github/workflows/windows-test.yml
   release:
     needs: windows
-    if: github.ref == 'refs/tags/v6.5.0'
+    if: github.ref == 'refs/tags/v7.0.0'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -26,9 +26,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp docs/{Guide.pdf,Mayek.md,Sample.newspaper,Masthead.newspaper} pro/
+          cp docs/{Guide.pdf,PressTarget.pdf,CheckPDF.py,Mayek.md,Sample.newspaper,Masthead.newspaper} pro/
           cd pro
           sha256sum -c installer.sha256
-          sha256sum *.exe *.newspaper Guide.pdf Mayek.md > SHA256.txt
+          sha256sum *.exe *.newspaper Guide.pdf PressTarget.pdf CheckPDF.py Mayek.md > SHA256.txt
           sha256sum -c SHA256.txt
-          gh release create v6.5.0 --verify-tag --title 'Folio Press Pro 6.5' --notes-file ../docs/notes.md *.exe *.newspaper Guide.pdf Mayek.md SHA256.txt
+          gh release create v7.0.0 --verify-tag --title 'Folio Press Pro 7.0' --notes-file ../docs/notes.md *.exe *.newspaper Guide.pdf PressTarget.pdf CheckPDF.py Mayek.md SHA256.txt

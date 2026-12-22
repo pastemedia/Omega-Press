@@ -1,7 +1,9 @@
-Folio Press Pro 6.5 for Windows x64
+# Folio Press Pro 7.0 for Windows x64
 
-Choose Mayek AI → Packages to download or import the optional language and speech files. The installer excludes the models. See https://github.com/pastemedia/Omega-Press/blob/main/docs/Mayek.md for setup and rights. Review all generated copy before publication.
+Back up your issues and close Folio before upgrading. The per-user installer is unsigned. Verify the installer against SHA256.txt before opening it.
 
-Open Publisher with F6 for edition progress, assignments, layer controls, type composition, script mappings, booking reports, screening and web exports. The optional newsroom service adds a submission portal, WebSocket updates and a PostgreSQL revision history. Download the source for the optional services and draft connectors.
+Open **Edition lab** to compose approved sections, create editable display ads, tune justification, check SHREE mapping samples, draw vector bursts, adjust photos, check ICC profiles and record press tests. Workspace presets recall panel positions, theme, zoom and spreads.
 
-This unsigned installer replaces earlier Pro installations. Back up issues before upgrading. Use current 64-bit Ghostscript 10 for press output. Custom screening is experimental. Confirm the press profile, screening and PDF compliance before any plate exposure.
+Story ranking and ad suggestions use an optional local Ollama model. The Mayek translation and voice packages remain optional. Review AI output and third-party rights before publication. The source includes the Folio Reporter mobile web app and HTTPS service.
+
+For press output install Ghostscript 10 x64 and select your press ICC profile. CheckPDF.py requires PyMuPDF and checks selected structural properties only. Run a professional independent PDF/X-4 validator. Print PressTarget.pdf at actual size on a supervised test run before production. The test sheet is a DeviceCMYK calibration aid. This release does not certify any press, conversion table or production PDF.

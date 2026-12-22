@@ -3,7 +3,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    branches: [verify/windows-v6.5.0]
+    branches: [verify/windows-v7.0.0]
 permissions:
   contents: read
 jobs:
@@ -17,13 +17,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Build Windows package from the 6.5 sources
+      - name: Build Windows package from the 7.0 sources
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y nsis
           npm ci
           npx tsc
           npm run build
+          node rules7-test.cjs
           mkdir -p build/win pro
           curl --retry 3 -fsSL https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip -o build/windows.zip
           echo '995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3  build/windows.zip' | sha256sum -c -
@@ -55,7 +56,7 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Install silently
         run: |
-          $installer = Get-Item pro/FolioPress-Pro-6.5-x64.exe
+          $installer = Get-Item pro/FolioPress-Pro-7.0-x64.exe
           $hash = (Get-Content pro/installer.sha256).Split(' ')[0]
           if ((Get-FileHash $installer.FullName).Hash -ne $hash) { throw 'Installer checksum mismatch' }
           $result = Start-Process $installer.FullName -ArgumentList '/S' -Wait -PassThru
@@ -63,7 +64,7 @@ jobs:
           $exe = "$env:LOCALAPPDATA\Programs\Folio Press Pro\FolioPress.exe"
           (Get-Item $exe).VersionInfo | Format-List ProductName,ProductVersion
           $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FolioPressPro'
-          if ($entry.DisplayVersion -ne '6.5.0') { throw 'Incorrect app version' }
+          if ($entry.DisplayVersion -ne '7.0.0') { throw 'Incorrect app version' }
           "FOLIO_BINARY=$exe" >> $env:GITHUB_ENV
       - name: Compare installed binary and app files with the original package
         shell: bash
@@ -95,12 +96,14 @@ jobs:
         run: node desktop-test.cjs
       - name: Exercise Folio 4 tabs, versions, layout, proof and automation
         run: node four-test.cjs
-      - name: Verify 6.5 production desk, plates and permissions
+      - name: Verify 7.0 production desk, plates and permissions
         run: node five-test.cjs
-      - name: Verify 6.5 Publisher controls and screening
+      - name: Verify 7.0 Publisher controls and screening
         run: node six-test.cjs
       - name: Verify Mayek review and story editing
         run: node mayek-test.cjs
+      - name: Verify Edition lab and 7.0 controls
+        run: node seven-test.cjs
       - name: Check sizes and page counts
         if: always() && env.FOLIO_BINARY != ''
         run: |

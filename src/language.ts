@@ -92,6 +92,12 @@ export function review(s: string, d: Issue) {
     add(m.index!, m[0], "Repeated word", m[1]);
   for (const m of s.matchAll(/ +[।꯫,!?]|[।꯫]{2,}|�/gu))
     add(m.index!, m[0], "Check punctuation or missing glyph");
+  for (const m of s.matchAll(
+    /([া-ৌꯣ-ꯪ])\1|[০-৯][꯰-꯹]|[꯰-꯹][০-৯]|[০-৯꯰-꯹][0-9]|[0-9][০-৯꯰-꯹]/gu,
+  ))
+    add(m.index!, m[0], m[1] ? "Repeated vowel sign" : "Mixed numeral systems");
+  for (const m of s.matchAll(/[।꯫](?=[\p{L}])/gu))
+    add(m.index!, m[0], "Check sentence spacing", m[0] + " ");
   for (const line of (d.rules || "").split("\n")) {
     const [a, b] = line.split("=>").map((v) => v.trim());
     if (!a || !b) continue;

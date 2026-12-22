@@ -1,4 +1,4 @@
-# Folio Press 6.0 newsroom
+# Folio Press 7.0 newsroom
 
 The optional Node.js service coordinates one issue per process. The desktop editor works offline without this service. Shared-folder mode is also available. Use a dedicated server copy of the issue. Never share that file with desktop clients through a network drive at the same time.
 
@@ -79,3 +79,11 @@ Set `"postgres":true` and a stable, unique `"editionKey"` per listener. Set `FOL
 Each successful save stores the full issue, author, server time and revision number. Index by edition and revision. Allow for storage growth and schedule independent database backups. Do not run two listeners writing the same edition. Duplicate revision writes fail and require restarting the stale listener. Only committed revisions are audited. Unsuccessful requests, reads and every keystroke are not tracked.
 
 For an isolated integration test, run `node team-test.cjs` to make the test certificate. Set `NODE_EXTRA_CA_CERTS=build/localhost.crt`, `FOLIO_TEST_PGHOST` and any required PostgreSQL environment variables. Run `node server/test.cjs`. It uses a unique edition in the test server's postgres database and leaves the test revisions there. Never point it at production.
+
+## Folio Reporter for mobile
+
+Start the optional server from server/index.cjs over trusted HTTPS with one edition per origin. Visit /report while connected, then use Install or Add to Home Screen in a supported browser. After the service worker has installed, reload once and test offline launch. The shell cache contains the form, icon and manifest. The app never caches issue or submission responses.
+
+Save draft on device is explicit. Each browser profile and origin has one unencrypted draft slot. Restore it when reconnecting, enter a submit-only token, and submit once. Confirm delivery with the desk before retrying a failed request. Forget the saved draft after delivery. Clearing browser data removes the draft. Tokens are excluded from draft storage. Use separate browser profiles for different reporters.
+
+The sync service now merges separate plain-text paragraphs and independent queue additions by ID. Overlapping changes in one paragraph, divergent revisions of one queue item and structural conflicts can still pause sync. Preserve a separate copy before reopening the shared edition. Live editing depends on network availability.

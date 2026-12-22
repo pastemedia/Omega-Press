@@ -89,12 +89,30 @@ function serve({ cert, key, file, users, database, store: external, portal }) {
         res.end(body);
       };
       try {
+        if (
+          portal &&
+          req.method === "GET" &&
+          ["/manifest.webmanifest", "/report-sw.js", "/report.svg"].includes(
+            req.url,
+          )
+        ) {
+          const type = {
+            "/manifest.webmanifest": "application/manifest+json",
+            "/report-sw.js": "text/javascript",
+            "/report.svg": "image/svg+xml",
+          }[req.url];
+          res.writeHead(200, {
+            "Content-Type": type,
+            "Cache-Control": "no-cache",
+          });
+          return res.end(fs.readFileSync(__dirname + "/../server" + req.url));
+        }
         if (portal && req.url === "/report" && req.method === "GET") {
           res.writeHead(200, {
             "Content-Type": "text/html; charset=utf-8",
             "Cache-Control": "no-store",
             "Content-Security-Policy":
-              "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'",
+              "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self'; frame-ancestors 'none'; form-action 'none'",
           });
           return res.end(portal);
         }

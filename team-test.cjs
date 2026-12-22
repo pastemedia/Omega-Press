@@ -42,6 +42,7 @@ const database = process.env.FOLIO_SQL_TEST
   ? "build/team-" + crypto.randomUUID() + ".sqlite"
   : undefined;
 const server = serve({
+  portal: fs.readFileSync("server/report.html"),
   database,
   file,
   key,
@@ -55,6 +56,13 @@ const server = serve({
 server.listen(0, "127.0.0.1", async () => {
   try {
     const address = "https://127.0.0.1:" + server.address().port;
+    for (const file of [
+      "/report",
+      "/manifest.webmanifest",
+      "/report.svg",
+      "/report-sw.js",
+    ])
+      assert.equal((await fetch(address + file)).status, 200);
     const [a, b, c] = tokens.map((t) => client(address, t));
     const [x, y, z] = await Promise.all(
       [a, b, c].map(async (u) => structuredClone((await u.open()).doc)),

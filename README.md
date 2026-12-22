@@ -1,10 +1,26 @@
-# Omega Press · Folio Press Pro 6.5
+# Omega Press · Folio Press Pro 7.0
 
 Desktop newspaper layout for Windows 10 and 11 (x64). Compose 15 × 20 inch editions using a seven-column grid, reusable masters, linked text frames and editable photo areas.
 
-[Download Windows x64 installer](https://github.com/pastemedia/Omega-Press/releases/download/v6.5.0/FolioPress-Pro-6.5-x64.exe) · [Release notes and checksums](https://github.com/pastemedia/Omega-Press/releases/tag/v6.5.0)
+[Download Windows x64 installer](https://github.com/pastemedia/Omega-Press/releases/download/v7.0.0/FolioPress-Pro-7.0-x64.exe) · [Release notes and checksums](https://github.com/pastemedia/Omega-Press/releases/tag/v7.0.0)
 
 [User guide and comparison](docs/Guide.pdf) · [Starter issue](docs/Sample.newspaper) · [Image masthead template](docs/Masthead.newspaper)
+## New in 7.0
+
+Open **Edition lab** next to Mayek AI. Approve articles in Production desk first, then compose a section from queue order or use a locally installed Ollama model to rank it. The model receives titles and opening excerpts. Advertising uses an exact excerpt of the supplied copy for the suggested headline. Review the draft page diagrams before appending editable frames. The layout engine sizes the frames and checks overflow. Manual composition works without a model.
+
+Type compares seven spacing settings for plain stories. For legacy conversion, select a standalone SHREE frame and load a JSON object with the exact font, a source description, a pairs object and a tests array of approved legacy and Unicode string pairs. Every key must be exercised. Passing samples show agreement with that reference set only. Supply the licensed fonts and independently proof conjuncts, places and punctuation.
+
+Artwork adds editable radial polygons, path reflection and gamma and sharpening on RGB image copies. Workspace stores up to twelve named arrangements locally. IDML now exchanges basic italic, tracking and leading values. Verify against the target InDesign version. The [mobile newsroom](docs/Newsroom.md) supports offline draft storage and online filing.
+
+### Press verification
+
+1. Choose your printer profile and check the ICC header and fingerprint. Limit page solids preserves K and scales CMY on editable process frames. It skips locked, master and spot frames. Check the final separations for image and overprint coverage.
+2. Export PDF/X-4. For a second parser install PyMuPDF and run `python docs/CheckPDF.py proof.pdf > check.json`. A nonzero exit indicates findings or a processing error. The script checks XMP, CMYK intent, selected page boxes, font extraction and page rendering. It is a subset of PDF/X-4 requirements. Confirm compliance in a professional independent validator.
+3. In Edition lab → Press select the PDF and the report. Folio fingerprints them and verifies PDF and profile identity for its own check.json. Other reports need manual matching. Record remaining checks separately. A saved JSON record is an operator log.
+4. Use [PressTarget.pdf](docs/PressTarget.pdf) at 100% for physical tests. Measure the rule, tonal steps and registration against your own production tolerances. Keep the measurements with your job.
+5. For trusted publisher signing on Windows, run Sign-Installer.ps1 with a private code-signing certificate already in the Windows certificate store and a timestamp URL. Distribute only after signature, signer and timestamp verification.
+
 
 Open **Mayek AI → Packages** for optional offline English-to-Manipuri translation, script conversion, dictation and narration. See the [Mayek setup and editorial guide](docs/Mayek.md) for official packages, privacy, voice rights and proofing.
 

@@ -2,6 +2,19 @@ const { isDeepStrictEqual: equal } = require("node:util");
 
 // Changes in different grapheme ranges can coexist. Ambiguous spans stay conflicts.
 function mergeText(base, left, right, conflict) {
+  if (base.includes("\n")) {
+    const [b, l, r] = [base, left, right].map((s) => s.split("\n"));
+    if (b.length === l.length && b.length === r.length)
+      return b
+        .map((v, i) =>
+          l[i] === r[i] || r[i] === v
+            ? l[i]
+            : l[i] === v
+              ? r[i]
+              : mergeText(v, l[i], r[i], conflict),
+        )
+        .join("\n");
+  }
   const split = (s) =>
     Array.from(new Intl.Segmenter("mni").segment(s), (v) => v.segment);
   const before = split(base);
@@ -59,6 +72,28 @@ function merge(base, local, remote) {
       const clean = ({ text, marks, ...fields }) => fields;
       if (equal(clean(b), clean(l)) && equal(clean(b), clean(r)))
         return { ...l, text: mergeText(b.text, l.text, r.text, conflict) };
+    }
+    if (path === "issue.queue") {
+      const [old, mine, theirs] = [b || [], l || [], r || []];
+      for (const list of [old, mine, theirs])
+        if (
+          !Array.isArray(list) ||
+          list.some((x) => !x.id) ||
+          new Set(list.map((x) => x.id)).size !== list.length
+        )
+          conflict();
+      const byId = (list) => new Map(list.map((row) => [row.id, row]));
+      const [o, m, t] = [old, mine, theirs].map(byId);
+      const result = [];
+      for (const key of new Set([...o.keys(), ...t.keys(), ...m.keys()])) {
+        const [a, x, y] = [o, m, t].map((v) => v.get(key));
+        if (equal(x, y) || equal(y, a)) {
+          if (x) result.push(x);
+        } else if (equal(x, a)) {
+          if (y) result.push(y);
+        } else conflict();
+      }
+      return result;
     }
     if (path === "issue.pages" || path.endsWith(".frames")) {
       const maps = [b, l, r].map((rows) => {
